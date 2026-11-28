@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="RetinaScan AI Doctor Portal - Review AI-analyzed retinal scans and approve diagnoses">
+  <title>RetinaScan AI — Doctor Portal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Navbar -->
+  <nav class="navbar">
+    <a href="#" class="navbar-brand">
+      <div class="brand-icon">👁</div>
+      <div>RetinaScan AI<span class="brand-sub">Doctor Portal</span></div>
+    </a>
+    <div class="navbar-actions">
+      <div class="online-toggle">
+        <span>Status:</span>
+        <div class="toggle-switch active" id="online-toggle" onclick="toggleOnline()">
+          <div class="toggle-knob"></div>
+        </div>
+        <span id="online-label" style="color: var(--success); font-weight: 600;">Online</span>
+      </div>
+      <button class="nav-icon-btn" title="Notifications">🔔<span class="notif-dot"></span></button>
+      <div class="navbar-user" id="navbar-user">
+        <div class="user-avatar">RS</div>
+        <div class="user-info">
+          <div class="user-name">Doctor</div>
+          <div class="user-role">Doctor</div>
+        </div>
+      </div>
+      <button class="nav-icon-btn" onclick="logout()" title="Logout">🚪</button>
+    </div>
+  </nav>
+
+  <div class="app-layout">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-section">
+        <div class="sidebar-label">Navigation</div>
+        <ul class="sidebar-nav">
+          <li><button class="sidebar-link active" data-section="sec-dashboard" onclick="switchSection('sec-dashboard')"><span class="link-icon">📊</span><span>Dashboard</span></button></li>
+          <li><button class="sidebar-link" data-section="sec-queue" onclick="switchSection('sec-queue')"><span class="link-icon">📋</span><span>Patient Queue</span><span class="link-badge" id="queue-count">4</span></button></li>
+          <li><button class="sidebar-link" data-section="sec-review" onclick="switchSection('sec-review')"><span class="link-icon">🔬</span><span>Review Case</span></button></li>
+          <li><button class="sidebar-link" data-section="sec-history" onclick="switchSection('sec-history')"><span class="link-icon">📜</span><span>Review History</span></button></li>
+        </ul>
+      </div>
+      <div class="sidebar-footer">
+        <button class="sidebar-link" onclick="logout()"><span class="link-icon">🚪</span><span>Sign Out</span></button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+
+      <!-- ========== SECTION: Dashboard ========== -->
+      <div class="content-section active" id="sec-dashboard">
+        <div class="page-header">
+          <h1>📊 Doctor Dashboard</h1>
+          <p>Overview of your case reviews and pending screenings.</p>
+        </div>
+
+        <div class="grid-4 mb-24">
+          <div class="stat-card">
+            <div class="stat-icon blue">📋</div>
+            <div class="stat-info">
+              <div class="stat-label">Pending Reviews</div>
+              <div class="stat-value" id="stat-pending">0</div>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon green">✅</div>
+            <div class="stat-info">
+              <div class="stat-label">Reviewed Cases</div>
+              <div class="stat-value" id="stat-reviewed-today">0</div>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon orange">⚠️</div>
+            <div class="stat-info">
+              <div class="stat-label">Urgent Cases</div>
+              <div class="stat-value" id="stat-urgent">0</div>
+              <div class="stat-change down" style="background:var(--warning-light);color:var(--warning);">! Needs attention</div>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon purple">📈</div>
+            <div class="stat-info">
+              <div class="stat-label">Total Reviews</div>
+              <div class="stat-value" id="stat-total-reviews">0</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Urgent Queue Preview -->
+        <div class="card">
+          <div class="card-header">
+            <h3>🚨 Urgent Cases in Queue</h3>
+            <button class="btn btn-sm btn-outline-primary" onclick="switchSection('sec-queue')">View All Queue →</button>
+          </div>
+          <div class="card-body">
+            <div class="queue-list" id="urgent-queue-preview"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========== SECTION: Patient Queue ========== -->
+      <div class="content-section" id="sec-queue">
+        <div class="page-header">
+          <h1>📋 Patient Queue</h1>
+          <p>Cases awaiting your review, sorted by priority.</p>
+        </div>
+
+        <div class="queue-list" id="full-queue"></div>
+      </div>
+
+      <!-- ========== SECTION: Review Case ========== -->
+      <div class="content-section" id="sec-review">
+        <div class="page-header">
+          <h1>🔬 Review Case</h1>
+          <p>Examine AI-analyzed retinal scans and provide your clinical diagnosis.</p>
+        </div>
+
+        <div id="review-content" style="display: grid; grid-template-columns: 1fr 380px; gap: 24px;">
+          <!-- Left: Images + AI Report -->
+          <div>
+            <!-- Eye Images -->
+            <div class="card mb-20">
+              <div class="card-header"><h3>🖼️ Fundus Images</h3><span class="badge badge-primary" id="review-patient-id">PT-10043</span></div>
+              <div class="card-body">
+                <div class="eye-images-container">
+                  <div class="eye-image-card">
+                    <img src="assets/retina_left.jpg" alt="Left Eye Fundus" id="review-left-img">
+                    <div class="eye-label">👁 Left Eye (OS)</div>
+                  </div>
+                  <div class="eye-image-card">
+                    <img src="assets/retina_right.jpg" alt="Right Eye Fundus" id="review-right-img">
+                    <div class="eye-label">👁 Right Eye (OD)</div>
+                  </div>
+                </div>
+                <div style="margin-top: 12px; text-align: center;">
+                  <button class="btn btn-sm btn-outline" onclick="toggleHeatmap()" id="heatmap-btn">🌡️ Toggle AI Heatmap</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- AI Detection Report -->
+            <div class="ai-report-card">
+              <div class="ai-report-header">
+                <span class="ai-badge">🤖 AI Analysis</span>
+                <h3>Detection Report</h3>
+              </div>
+
+              <div class="grade-display" id="review-grade-display">
+                <div class="grade-circle grade-3" id="review-grade-circle">3</div>
+                <div class="grade-info">
+                  <div class="grade-title" id="review-grade-title">Severe NPDR</div>
+                  <div class="grade-desc" id="review-grade-desc">High Risk · Requires specialist review</div>
+                </div>
+              </div>
+
+              <div class="confidence-meter">
+                <div class="confidence-label">
+                  <span class="font-semibold">Confidence Score</span>
+                  <span class="font-semibold" id="review-confidence">87%</span>
+                </div>
+                <div class="confidence-bar">
+                  <div class="confidence-fill" id="review-confidence-bar" style="width: 87%;"></div>
+                </div>
+              </div>
+
+              <div>
+                <h4 style="margin-bottom: 8px;">Detected Findings</h4>
+                <ul class="findings-list" id="review-findings">
+                  <li><span class="finding-icon"></span>Microaneurysms detected in temporal region</li>
+                  <li><span class="finding-icon"></span>Hard exudates near macula</li>
+                  <li><span class="finding-icon"></span>Dot-blot hemorrhages in inferior quadrant</li>
+                  <li><span class="finding-icon"></span>Venous beading in multiple quadrants</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Review Panel -->
+          <div class="review-panel">
+            <!-- Patient Info -->
+            <div class="patient-info-card">
+              <h4 style="margin-bottom: 10px;">🧑 Patient Information</h4>
+              <div class="info-row"><span class="info-label">Name</span><span class="info-value" id="rp-name">Rajesh Kumar</span></div>
+              <div class="info-row"><span class="info-label">Age / Gender</span><span class="info-value" id="rp-age">45 / Male</span></div>
+              <div class="info-row"><span class="info-label">Patient ID</span><span class="info-value" id="rp-id">PT-10043</span></div>
+              <div class="info-row"><span class="info-label">Blood Sugar</span><span class="info-value" id="rp-sugar">210 mg/dL</span></div>
+              <div class="info-row"><span class="info-label">History</span><span class="info-value" id="rp-history" style="font-size:0.8rem;">Type 2 Diabetes (8 yrs)</span></div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="review-actions">
+              <button class="btn btn-success" onclick="handleReviewAction('approve')" id="btn-approve">
+                ✅ Approve
+              </button>
+              <button class="btn btn-danger" onclick="handleReviewAction('reject')" id="btn-reject">
+                ❌ Reject
+              </button>
+            </div>
+
+            <!-- Doctor Notes -->
+            <div class="form-group">
+              <label class="form-label">📝 Doctor's Description / Notes</label>
+              <textarea class="form-textarea" id="doctor-notes" placeholder="Describe your findings and clinical observations..." rows="4"></textarea>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">💊 Suggested Treatment Plan</label>
+              <textarea class="form-textarea" id="doctor-treatment" placeholder="Recommended treatment, follow-up schedule..." rows="4"></textarea>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">Severity Override</label>
+              <select class="form-select" id="severity-override">
+                <option value="">Keep AI Grade (No Override)</option>
+                <option value="0">Grade 0 — No DR</option>
+                <option value="1">Grade 1 — Mild NPDR</option>
+                <option value="2">Grade 2 — Moderate NPDR</option>
+                <option value="3">Grade 3 — Severe NPDR</option>
+                <option value="4">Grade 4 — Proliferative DR</option>
+              </select>
+            </div>
+
+            <button class="btn btn-primary btn-lg btn-block" onclick="submitReview()">
+              📤 Submit Review
+            </button>
+          </div>
+        </div>
+
+        <!-- No case selected state -->
+        <div id="no-case-selected" style="display:none;">
+          <div class="empty-state">
+            <div class="empty-icon">🔬</div>
+            <h3>No Case Selected</h3>
+            <p>Select a patient from the queue to start reviewing.</p>
+            <button class="btn btn-primary mt-16" onclick="switchSection('sec-queue')">📋 Go to Queue</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========== SECTION: Review History ========== -->
+      <div class="content-section" id="sec-history">
+        <div class="page-header">
+          <h1>📜 Review History</h1>
+          <p>Your previously reviewed and approved cases.</p>
+        </div>
+
+        <div class="table-wrapper">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Patient ID</th>
+                <th>Patient Name</th>
+                <th>Date</th>
+                <th>AI Grade</th>
+                <th>Your Verdict</th>
+                <th>Treatment</th>
+              </tr>
+            </thead>
+            <tbody id="doc-history-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+  <script src="doctor.js"></script>
+</body>
+</html>

@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="RetinaScan AI Admin Dashboard - Full system management and analytics">
+  <title>RetinaScan AI — Admin Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Navbar -->
+  <nav class="navbar">
+    <a href="#" class="navbar-brand">
+      <div class="brand-icon">👁</div>
+      <div>RetinaScan AI<span class="brand-sub">Admin Dashboard</span></div>
+    </a>
+    <div class="navbar-actions">
+      <button class="nav-icon-btn" title="Settings">⚙️</button>
+      <button class="nav-icon-btn" title="Notifications">🔔<span class="notif-dot"></span></button>
+      <div class="navbar-user" id="navbar-user">
+        <div class="user-avatar">AD</div>
+        <div class="user-info">
+          <div class="user-name">Admin</div>
+          <div class="user-role">Admin</div>
+        </div>
+      </div>
+      <button class="nav-icon-btn" onclick="logout()" title="Logout">🚪</button>
+    </div>
+  </nav>
+
+  <div class="app-layout">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-section">
+        <div class="sidebar-label">Overview</div>
+        <ul class="sidebar-nav">
+          <li><button class="sidebar-link active" data-section="sec-overview" onclick="switchSection('sec-overview')"><span class="link-icon">📊</span><span>Dashboard</span></button></li>
+        </ul>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-label">Management</div>
+        <ul class="sidebar-nav">
+          <li><button class="sidebar-link" data-section="sec-patients" onclick="switchSection('sec-patients')"><span class="link-icon">🧑</span><span>All Patients</span></button></li>
+          <li><button class="sidebar-link" data-section="sec-doctors" onclick="switchSection('sec-doctors')"><span class="link-icon">👨‍⚕️</span><span>All Doctors</span></button></li>
+          <li><button class="sidebar-link" data-section="sec-clinics" onclick="switchSection('sec-clinics')"><span class="link-icon">🏥</span><span>All Clinics</span></button></li>
+        </ul>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-label">Analytics</div>
+        <ul class="sidebar-nav">
+          <li><button class="sidebar-link" data-section="sec-analytics" onclick="switchSection('sec-analytics')"><span class="link-icon">📈</span><span>Reports & Analytics</span></button></li>
+          <li><button class="sidebar-link" data-section="sec-activity" onclick="switchSection('sec-activity')"><span class="link-icon">📜</span><span>Activity Log</span></button></li>
+        </ul>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-label">Access Portals</div>
+        <ul class="sidebar-nav">
+          <li><a class="sidebar-link" href="patient.html"><span class="link-icon">🧑</span><span>Patient View</span></a></li>
+          <li><a class="sidebar-link" href="clinic.html"><span class="link-icon">🏥</span><span>Clinic View</span></a></li>
+          <li><a class="sidebar-link" href="doctor.html"><span class="link-icon">👨‍⚕️</span><span>Doctor View</span></a></li>
+        </ul>
+      </div>
+      <div class="sidebar-footer">
+        <button class="sidebar-link" onclick="logout()"><span class="link-icon">🚪</span><span>Sign Out</span></button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+
+      <!-- ========== SECTION: Dashboard Overview ========== -->
+      <div class="content-section active" id="sec-overview">
+        <div class="page-header">
+          <h1>📊 Dashboard Overview</h1>
+          <p>Complete system overview of the RetinaScan AI platform.</p>
+        </div>
+
+        <!-- Stat Cards -->
+        <div class="grid-4 mb-24">
+          <div class="stat-card">
+            <div class="stat-icon blue">🧑</div>
+            <div class="stat-info">
+              <div class="stat-label">Total Patients</div>
+              <div class="stat-value" id="admin-total-patients">0</div>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon teal">🏥</div>
+            <div class="stat-info">
+              <div class="stat-label">Active Clinics</div>
+              <div class="stat-value" id="admin-active-clinics">0</div>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon green">👨‍⚕️</div>
+            <div class="stat-info">
+              <div class="stat-label">Online Doctors</div>
+              <div class="stat-value" id="admin-online-docs">0</div>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon orange">📋</div>
+            <div class="stat-info">
+              <div class="stat-label">Cases Today</div>
+              <div class="stat-value" id="admin-cases-today">0</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Charts Row -->
+        <div class="grid-2 mb-24">
+          <div class="card">
+            <div class="card-header"><h3>📈 Screenings Over Time</h3></div>
+            <div class="card-body">
+              <div class="chart-container">
+                <div class="bar-chart" id="screenings-chart"></div>
+              </div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-header"><h3>🎯 DR Grade Distribution</h3></div>
+            <div class="card-body">
+              <div class="chart-container" style="justify-content: center;">
+                <div class="donut-chart" id="grade-chart">
+                  <div class="donut-center">
+                    <div class="donut-value" id="grade-chart-total">0</div>
+                    <div class="donut-label">Total Scans</div>
+                  </div>
+                </div>
+                <div class="chart-legend" id="grade-chart-legend">
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Activity + Pending -->
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header"><h3>📜 Recent Activity</h3></div>
+            <div class="card-body" style="padding: 0;">
+              <table class="data-table">
+                <thead><tr><th>Time</th><th>User</th><th>Action</th></tr></thead>
+                <tbody id="admin-recent-activity-body"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-header"><h3>⏳ Pending Reviews</h3></div>
+            <div class="card-body" style="padding: 0;">
+              <table class="data-table">
+                <thead><tr><th>Case ID</th><th>Patient</th><th>Date</th><th>Priority</th></tr></thead>
+                <tbody id="admin-pending-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========== SECTION: All Patients ========== -->
+      <div class="content-section" id="sec-patients">
+        <div class="page-header">
+          <h1>🧑 All Patients</h1>
+          <p>Complete list of all patients registered in the system.</p>
+        </div>
+        <div class="filter-bar">
+          <div class="search-box">
+            <span class="search-icon">🔍</span>
+            <input type="text" class="form-input" id="admin-patient-search" placeholder="Search patients..." oninput="renderAdminPatients()">
+          </div>
+        </div>
+        <div class="table-wrapper">
+          <table class="data-table">
+            <thead>
+              <tr><th>ID</th><th>Name</th><th>Age</th><th>Gender</th><th>Date</th><th>AI Grade</th><th>Status</th><th>Doctor</th></tr>
+            </thead>
+            <tbody id="admin-patients-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ========== SECTION: All Doctors ========== -->
+      <div class="content-section" id="sec-doctors">
+        <div class="page-header">
+          <h1>👨‍⚕️ All Doctors</h1>
+          <p>Manage and monitor all registered doctors.</p>
+        </div>
+        <div class="grid-3" id="admin-doctors-grid"></div>
+      </div>
+
+      <!-- ========== SECTION: All Clinics ========== -->
+      <div class="content-section" id="sec-clinics">
+        <div class="page-header">
+          <h1>🏥 All Clinics</h1>
+          <p>Registered clinics and their screening activity.</p>
+        </div>
+        <div class="grid-3" id="admin-clinics-grid"></div>
+      </div>
+
+      <!-- ========== SECTION: Reports & Analytics ========== -->
+      <div class="content-section" id="sec-analytics">
+        <div class="page-header">
+          <h1>📈 Reports & Analytics</h1>
+          <p>Platform-wide analytics and performance metrics.</p>
+        </div>
+
+        <div class="grid-3 mb-24">
+          <div class="stat-card">
+            <div class="stat-icon green">✅</div>
+            <div class="stat-info">
+              <div class="stat-label">Approval Rate</div>
+              <div class="stat-value" id="admin-approval-rate">0%</div>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon blue">⏱️</div>
+            <div class="stat-info">
+              <div class="stat-label">Avg. Review Time</div>
+              <div class="stat-value" id="admin-review-time">—</div>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon purple">🤖</div>
+            <div class="stat-info">
+              <div class="stat-label">AI Accuracy</div>
+              <div class="stat-value" id="admin-ai-accuracy">—</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h3>📊 Monthly Screening Volume</h3></div>
+          <div class="card-body">
+            <div class="chart-container" style="height: 300px;">
+              <div class="bar-chart" id="monthly-chart"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========== SECTION: Activity Log ========== -->
+      <div class="content-section" id="sec-activity">
+        <div class="page-header">
+          <h1>📜 Activity Log</h1>
+          <p>System-wide audit trail of all actions.</p>
+        </div>
+
+        <div class="table-wrapper">
+          <table class="data-table">
+            <thead>
+              <tr><th>Timestamp</th><th>User</th><th>Role</th><th>Action</th><th>Details</th></tr>
+            </thead>
+            <tbody id="admin-activity-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>

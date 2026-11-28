@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="RetinaScan AI - Diabetic Retinopathy Detection System powered by Artificial Intelligence">
+  <title>RetinaScan AI — Login</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="login-page">
+    <div class="login-card">
+      <div class="login-logo">
+        <div class="logo-icon">👁</div>
+        <h1>RetinaScan AI</h1>
+        <p>Diabetic Retinopathy Detection System</p>
+      </div>
+
+      <div class="role-tabs" id="role-tabs">
+        <button class="role-tab active" data-role="patient" onclick="selectRole('patient')">
+          <span class="role-icon">🧑</span>
+          Patient
+        </button>
+        <button class="role-tab" data-role="clinic" onclick="selectRole('clinic')">
+          <span class="role-icon">🏥</span>
+          Clinic
+        </button>
+        <button class="role-tab" data-role="doctor" onclick="selectRole('doctor')">
+          <span class="role-icon">👨‍⚕️</span>
+          Doctor
+        </button>
+        <button class="role-tab" data-role="admin" onclick="selectRole('admin')">
+          <span class="role-icon">🔐</span>
+          Admin
+        </button>
+      </div>
+
+      <form id="login-form">
+        <div class="form-group">
+          <label class="form-label" for="login-email">Email Address</label>
+          <input type="email" id="login-email" class="form-input" placeholder="Enter your email" value="demo@retinascan.ai" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="login-password">Password</label>
+          <input type="password" id="login-password" class="form-input" placeholder="Enter your password" value="demo1234" required>
+        </div>
+        <button type="submit" class="btn btn-primary btn-lg btn-block" id="login-btn">
+          <span>🔒</span> Sign In as <span id="role-label">Patient</span>
+        </button>
+      </form>
+
+      <div class="login-footer">
+        <p>Forgot password? <a href="#">Reset here</a></p>
+        <p style="margin-top: 6px;">Demo credentials are pre-filled. Select a role and sign in.</p>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script src="login.js"></script>
+</body>
+</html>

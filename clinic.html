@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="RetinaScan AI Clinic Portal - Upload retinal scans and manage patient screenings">
+  <title>RetinaScan AI — Clinic Portal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Navbar -->
+  <nav class="navbar">
+    <a href="#" class="navbar-brand">
+      <div class="brand-icon">👁</div>
+      <div>RetinaScan AI<span class="brand-sub">Clinic Portal</span></div>
+    </a>
+    <div class="navbar-actions">
+      <button class="nav-icon-btn" title="Notifications">🔔<span class="notif-dot"></span></button>
+      <div class="navbar-user" id="navbar-user">
+        <div class="user-avatar">RC</div>
+        <div class="user-info">
+          <div class="user-name">Clinic</div>
+          <div class="user-role">Clinic</div>
+        </div>
+      </div>
+      <button class="nav-icon-btn" onclick="logout()" title="Logout">🚪</button>
+    </div>
+  </nav>
+
+  <div class="app-layout">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-section">
+        <div class="sidebar-label">Main Menu</div>
+        <ul class="sidebar-nav">
+          <li><button class="sidebar-link active" data-section="sec-upload" onclick="switchSection('sec-upload')"><span class="link-icon">📤</span><span>New Upload</span></button></li>
+          <li><button class="sidebar-link" data-section="sec-history" onclick="switchSection('sec-history')"><span class="link-icon">📋</span><span>Upload History</span></button></li>
+          <li><button class="sidebar-link" data-section="sec-doctors" onclick="switchSection('sec-doctors')"><span class="link-icon">👨‍⚕️</span><span>Online Doctors</span><span class="link-badge" id="clinic-online-count">0</span></button></li>
+          <li><button class="sidebar-link" data-section="sec-reports" onclick="switchSection('sec-reports')"><span class="link-icon">📊</span><span>Reports</span></button></li>
+        </ul>
+      </div>
+      <div class="sidebar-footer">
+        <button class="sidebar-link" onclick="logout()"><span class="link-icon">🚪</span><span>Sign Out</span></button>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content">
+
+      <!-- ========== SECTION: New Upload ========== -->
+      <div class="content-section active" id="sec-upload">
+        <div class="page-header">
+          <h1>📤 New Patient Screening</h1>
+          <p>Upload retinal fundus images and enter patient details for AI analysis.</p>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 280px; gap: 24px;">
+          <div>
+            <!-- Image Upload -->
+            <div class="card mb-24">
+              <div class="card-header"><h3>🖼️ Retinal Image Upload</h3></div>
+              <div class="card-body">
+                <div class="upload-container">
+                  <div class="upload-zone-wrapper">
+                    <div class="upload-zone-label">👁 Left Eye (OS)</div>
+                    <div class="upload-zone" id="upload-left" tabindex="0">
+                      <div class="upload-icon">📷</div>
+                      <div class="upload-text">Drag & Drop or Click to Upload</div>
+                      <div class="upload-hint">JPEG, PNG, WebP up to 10MB</div>
+                      <input type="file" id="file-left" accept="image/jpeg,image/png,image/webp">
+                    </div>
+                  </div>
+                  <div class="upload-zone-wrapper">
+                    <div class="upload-zone-label">👁 Right Eye (OD)</div>
+                    <div class="upload-zone" id="upload-right" tabindex="0">
+                      <div class="upload-icon">📷</div>
+                      <div class="upload-text">Drag & Drop or Click to Upload</div>
+                      <div class="upload-hint">JPEG, PNG, WebP up to 10MB</div>
+                      <input type="file" id="file-right" accept="image/jpeg,image/png,image/webp">
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Patient Details Form -->
+            <div class="card mb-24">
+              <div class="card-header"><h3>🧑 Patient Details</h3></div>
+              <div class="card-body">
+                <form id="patient-form">
+                  <div class="form-row">
+                    <div class="form-group">
+                      <label class="form-label">Patient Name <span class="required">*</span></label>
+                      <input type="text" id="patient-name" name="patientName" class="form-input" placeholder="Full name" required>
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label">Age <span class="required">*</span></label>
+                      <input type="number" id="patient-age" name="age" class="form-input" placeholder="Age in years" min="1" max="120" required>
+                    </div>
+                  </div>
+                  <div class="form-row">
+                    <div class="form-group">
+                      <label class="form-label">Phone Number <span class="required">*</span></label>
+                      <input type="tel" id="patient-phone" name="phone" class="form-input" placeholder="+91 XXXXX XXXXX" required>
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label">Email</label>
+                      <input type="email" id="patient-email" name="email" class="form-input" placeholder="patient@email.com">
+                    </div>
+                  </div>
+                  <div class="form-row">
+                    <div class="form-group">
+                      <label class="form-label">Gender <span class="required">*</span></label>
+                      <select id="patient-gender" name="gender" class="form-select" required>
+                        <option value="">Select gender</option>
+                        <option>Male</option>
+                        <option>Female</option>
+                        <option>Other</option>
+                      </select>
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label">Blood Sugar Level <span class="required">*</span></label>
+                      <input type="text" id="patient-sugar" name="sugar" class="form-input" placeholder="e.g. 186 mg/dL" required>
+                    </div>
+                  </div>
+                  <div class="form-row">
+                    <div class="form-group">
+                      <label class="form-label">Medical History</label>
+                      <textarea id="patient-history" name="history" class="form-textarea" placeholder="Diabetes type, duration, other conditions..." rows="3"></textarea>
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label">Additional Notes</label>
+                      <textarea id="patient-notes" name="notes" class="form-textarea" placeholder="Any important diagnostic details..." rows="3"></textarea>
+                    </div>
+                  </div>
+                  <button type="submit" class="btn btn-primary btn-lg btn-block mt-8">
+                    🚀 Submit for AI Analysis
+                  </button>
+                </form>
+              </div>
+            </div>
+          </div>
+
+          <!-- Quick History Sidebar -->
+          <div>
+            <div class="quick-history">
+              <div class="quick-history-header">
+                📜 Quick History
+                <a href="#" onclick="switchSection('sec-history')" class="text-sm">View All →</a>
+              </div>
+              <div id="quick-history-list"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========== SECTION: Upload History ========== -->
+      <div class="content-section" id="sec-history">
+        <div class="page-header">
+          <h1>📋 Upload History</h1>
+          <p>View all previously submitted patient screenings and their current status.</p>
+        </div>
+
+        <div class="filter-bar">
+          <div class="search-box">
+            <span class="search-icon">🔍</span>
+            <input type="text" class="form-input" id="history-search" placeholder="Search by name or ID..." oninput="filterHistory()">
+          </div>
+          <select class="form-select" id="history-filter" style="width: 180px;" onchange="filterHistory()">
+            <option value="">All Status</option>
+            <option value="Reviewed">Reviewed</option>
+            <option value="Pending">Pending</option>
+          </select>
+        </div>
+
+        <div class="table-wrapper">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Patient ID</th>
+                <th>Patient Name</th>
+                <th>Date</th>
+                <th>Left Eye</th>
+                <th>Right Eye</th>
+                <th>AI Grade</th>
+                <th>Doctor Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="history-table-body"></tbody>
+          </table>
+        </div>
+        <div class="pagination" id="history-pagination"></div>
+      </div>
+
+      <!-- ========== SECTION: Online Doctors ========== -->
+      <div class="content-section" id="sec-doctors">
+        <div class="page-header">
+          <h1>👨‍⚕️ Online Doctors</h1>
+          <p>See which specialists are currently available for reviewing screenings.</p>
+        </div>
+
+        <div class="grid-3" style="margin-bottom: 24px;">
+          <div class="stat-card">
+            <div class="stat-icon green"><span>🟢</span></div>
+            <div class="stat-info">
+              <div class="stat-label">Online Now</div>
+              <div class="stat-value" id="doctors-online">3</div>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon orange"><span>🟡</span></div>
+            <div class="stat-info">
+              <div class="stat-label">Busy / Reviewing</div>
+              <div class="stat-value" id="doctors-busy">1</div>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon red"><span>⚫</span></div>
+            <div class="stat-info">
+              <div class="stat-label">Offline</div>
+              <div class="stat-value" id="doctors-offline">2</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-3" id="doctors-grid"></div>
+      </div>
+
+      <!-- ========== SECTION: Reports ========== -->
+      <div class="content-section" id="sec-reports">
+        <div class="page-header">
+          <h1>📊 Approved Reports</h1>
+          <p>View doctor-reviewed and approved diagnostic reports for patients.</p>
+        </div>
+
+        <div class="table-wrapper">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Patient ID</th>
+                <th>Patient Name</th>
+                <th>Date</th>
+                <th>DR Grade</th>
+                <th>Reviewed By</th>
+                <th>Diagnosis</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="reports-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Report Modal -->
+  <div id="report-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:200; display:none; align-items:center; justify-content:center; padding:20px;">
+    <div class="card" style="max-width:700px; width:100%; max-height:90vh; overflow-y:auto;">
+      <div class="card-header">
+        <h3>📝 Full Diagnostic Report</h3>
+        <button class="btn btn-sm btn-outline" onclick="closeModal()">✕ Close</button>
+      </div>
+      <div class="card-body" id="modal-content"></div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script src="clinic.js"></script>
+</body>
+</html>

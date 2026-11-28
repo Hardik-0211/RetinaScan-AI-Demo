@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="RetinaScan AI Patient Portal - Track your diabetic retinopathy screening status">
+  <title>RetinaScan AI — Patient Portal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Navbar -->
+  <nav class="navbar">
+    <a href="#" class="navbar-brand">
+      <div class="brand-icon">👁</div>
+      <div>RetinaScan AI<span class="brand-sub">Patient Portal</span></div>
+    </a>
+    <div class="navbar-actions">
+      <button class="nav-icon-btn" title="Notifications">🔔<span class="notif-dot"></span></button>
+      <div class="navbar-user" id="navbar-user">
+        <div class="user-avatar">AP</div>
+        <div class="user-info">
+          <div class="user-name">Patient</div>
+          <div class="user-role">Patient</div>
+        </div>
+      </div>
+      <button class="nav-icon-btn" onclick="logout()" title="Logout">🚪</button>
+    </div>
+  </nav>
+
+  <div class="app-layout">
+    <main class="main-content no-sidebar">
+      <!-- Banner -->
+      <div class="medical-banner">
+        <div class="banner-icon">🔬</div>
+        <div>
+          <h2>Welcome to Your Patient Portal</h2>
+          <p>Search your Patient ID below to view your screening results and track your case status.</p>
+        </div>
+      </div>
+
+      <!-- Search -->
+      <div style="max-width: 650px; margin: 0 auto 40px;">
+        <h3 style="text-align:center; margin-bottom: 16px; color: var(--text-secondary);">🔍 Search Your Case</h3>
+        <div class="search-bar">
+          <div class="search-input-wrapper">
+            <span class="search-icon-left">🔎</span>
+            <input type="text" class="form-input" id="patient-search" placeholder="Enter your Patient ID (e.g. PT-10042)" value="PT-10042">
+          </div>
+          <button class="btn btn-primary" onclick="searchCase()">Search</button>
+        </div>
+        <p class="text-sm text-center mt-8 text-muted">Try: PT-10042, PT-10043, PT-10044, PT-10045, PT-10046</p>
+      </div>
+
+      <!-- Results (hidden by default) -->
+      <div id="search-results" style="display: none; max-width: 800px; margin: 0 auto;">
+        <!-- Patient Info Card -->
+        <div class="card mb-24">
+          <div class="card-header">
+            <h3>📋 Case Details</h3>
+            <span id="result-status"></span>
+          </div>
+          <div class="card-body">
+            <div class="grid-2" style="gap: 24px;">
+              <div>
+                <div class="patient-info-card">
+                  <div class="info-row"><span class="info-label">Patient ID</span><span class="info-value" id="r-id"></span></div>
+                  <div class="info-row"><span class="info-label">Name</span><span class="info-value" id="r-name"></span></div>
+                  <div class="info-row"><span class="info-label">Age / Gender</span><span class="info-value" id="r-age"></span></div>
+                  <div class="info-row"><span class="info-label">Screening Date</span><span class="info-value" id="r-date"></span></div>
+                  <div class="info-row"><span class="info-label">Reviewed By</span><span class="info-value" id="r-doctor"></span></div>
+                </div>
+              </div>
+              <div>
+                <div class="patient-info-card" style="background: var(--bg-body); border-color: var(--border);">
+                  <div class="info-row"><span class="info-label">Left Eye</span><span class="info-value" id="r-left"></span></div>
+                  <div class="info-row"><span class="info-label">Right Eye</span><span class="info-value" id="r-right"></span></div>
+                  <div class="info-row"><span class="info-label">AI DR Grade</span><span class="info-value" id="r-grade"></span></div>
+                  <div class="info-row"><span class="info-label">Blood Sugar</span><span class="info-value" id="r-sugar"></span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Status Timeline -->
+        <div class="card mb-24">
+          <div class="card-header"><h3>📊 Screening Progress</h3></div>
+          <div class="card-body">
+            <div class="status-timeline" id="status-timeline"></div>
+          </div>
+        </div>
+
+        <!-- Doctor Report (if reviewed) -->
+        <div class="card mb-24" id="doctor-report-card" style="display:none;">
+          <div class="card-header"><h3>📝 Doctor's Report</h3><span class="badge badge-success">✓ Verified Report</span></div>
+          <div class="card-body">
+            <div style="margin-bottom: 16px;">
+              <label class="form-label">Diagnosis</label>
+              <p id="r-description" style="padding: 12px; background: var(--bg-body); border-radius: var(--radius-sm); font-size: 0.9rem;"></p>
+            </div>
+            <div>
+              <label class="form-label">Suggested Treatment</label>
+              <p id="r-treatment" style="padding: 12px; background: var(--success-bg); border-radius: var(--radius-sm); font-size: 0.9rem; border: 1px solid var(--success-light);"></p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Not Found -->
+      <div id="not-found" style="display:none;">
+        <div class="empty-state">
+          <div class="empty-icon">🔍</div>
+          <h3>No Case Found</h3>
+          <p>The Patient ID you entered does not match any records. Please check and try again.</p>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+  <script src="patient.js"></script>
+</body>
+</html>
