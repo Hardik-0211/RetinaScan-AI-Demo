@@ -22,10 +22,10 @@ async function apiRequest(path, options = {}) {
   return result;
 }
 
-async function login(role, email, password) {
+async function login(role, username, password) {
   const result = await apiRequest('/api/login', {
     method: 'POST',
-    body: JSON.stringify({ role, email, password }),
+    body: JSON.stringify({ role, username, password }),
   });
   return result.user;
 }
@@ -74,6 +74,42 @@ function formatDate(dateString) {
   });
 }
 
+function calculateAgeFromDob(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return null;
+  const [, yearText, monthText, dayText] = match;
+  const year = Number(yearText);
+  const month = Number(monthText);
+  const day = Number(dayText);
+  const birthDate = new Date(year, month - 1, day);
+  if (
+    birthDate.getFullYear() !== year
+    || birthDate.getMonth() !== month - 1
+    || birthDate.getDate() !== day
+  ) return null;
+
+  const today = new Date();
+  let age = today.getFullYear() - year;
+  if (
+    today.getMonth() + 1 < month
+    || (today.getMonth() + 1 === month && today.getDate() < day)
+  ) age -= 1;
+  return age >= 1 && age <= 120 ? age : null;
+}
+
+function setupCalculatedAgePreview(dobInputId, agePreviewId) {
+  const dobInput = document.getElementById(dobInputId);
+  const agePreview = document.getElementById(agePreviewId);
+  const updatePreview = () => {
+    const age = calculateAgeFromDob(dobInput.value);
+    agePreview.textContent = age === null ? '—' : `${age} years`;
+  };
+  dobInput.addEventListener('input', updatePreview);
+  dobInput.addEventListener('change', updatePreview);
+  dobInput.form.addEventListener('reset', () => window.setTimeout(updatePreview, 0));
+  updatePreview();
+}
+
 function getGradeInfo(grade) {
   return GRADE_LABELS[grade] || GRADE_LABELS[0];
 }
@@ -86,6 +122,7 @@ function getStatusBadge(status) {
 }
 
 function getEyeStatusBadge(status) {
+  if (status === 'Not screened') return '<span class="badge badge-neutral">Not screened</span>';
   if (status === 'Clear') return '<span class="badge badge-success">Clear</span>';
   if (status === 'Mild DR' || status === 'Mild NPDR') return '<span class="badge badge-info">Mild DR</span>';
   if (status === 'DR Detected' || status === 'Moderate NPDR') return '<span class="badge badge-warning">DR Detected</span>';

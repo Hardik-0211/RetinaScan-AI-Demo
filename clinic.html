@@ -71,6 +71,8 @@
                       <div class="upload-hint">JPEG, PNG, WebP up to 10MB</div>
                       <input type="file" id="file-left" accept="image/jpeg,image/png,image/webp">
                     </div>
+                    <button class="btn btn-sm btn-outline-primary image-check-button" id="check-left-image" type="button" disabled>Upload left image first</button>
+                    <p class="image-check-status" id="left-image-check" role="status" aria-live="polite"></p>
                   </div>
                   <div class="upload-zone-wrapper">
                     <div class="upload-zone-label">👁 Right Eye (OD)</div>
@@ -80,6 +82,8 @@
                       <div class="upload-hint">JPEG, PNG, WebP up to 10MB</div>
                       <input type="file" id="file-right" accept="image/jpeg,image/png,image/webp">
                     </div>
+                    <button class="btn btn-sm btn-outline-primary image-check-button" id="check-right-image" type="button" disabled>Upload right image first</button>
+                    <p class="image-check-status" id="right-image-check" role="status" aria-live="polite"></p>
                   </div>
                 </div>
               </div>
@@ -96,8 +100,9 @@
                       <input type="text" id="patient-name" name="patientName" class="form-input" placeholder="Full name" required>
                     </div>
                     <div class="form-group">
-                      <label class="form-label">Age <span class="required">*</span></label>
-                      <input type="number" id="patient-age" name="age" class="form-input" placeholder="Age in years" min="1" max="120" required>
+                      <label class="form-label" for="patient-dob">Date of Birth <span class="required">*</span></label>
+                      <input type="date" id="patient-dob" name="dob" class="form-input" required>
+                      <div class="form-hint">Calculated age: <output id="patient-age-preview" aria-live="polite">—</output></div>
                     </div>
                   </div>
                   <div class="form-row">
@@ -121,8 +126,9 @@
                       </select>
                     </div>
                     <div class="form-group">
-                      <label class="form-label">Blood Sugar Level <span class="required">*</span></label>
-                      <input type="text" id="patient-sugar" name="sugar" class="form-input" placeholder="e.g. 186 mg/dL" required>
+                      <label class="form-label" for="patient-sugar">Fasting Blood Sugar (mg/dL) <span class="required">*</span></label>
+                      <input type="number" id="patient-sugar" name="sugar" class="form-input" placeholder="e.g. 186" min="0" max="1000" step="any" required>
+                      <div class="form-hint">Enter a fasting reading in mg/dL.</div>
                     </div>
                   </div>
                   <div class="form-row">

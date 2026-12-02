@@ -1,4 +1,5 @@
 let clinicPatients = [];
+const validatedEyeFiles = { left: null, right: null };
 
 function renderQuickHistory() {
   const list = document.getElementById('quick-history-list');
@@ -22,7 +23,9 @@ function renderHistoryTable(records) {
       <td>${formatDate(patient.date)}</td>
       <td>${getEyeStatusBadge(patient.leftStatus)}</td>
       <td>${getEyeStatusBadge(patient.rightStatus)}</td>
-      <td><span style="color:${grade.color};font-weight:600;">Grade ${patient.aiGrade} - ${grade.label}</span></td>
+      <td>${patient.aiGrade === null
+        ? 'Not screened'
+        : `<span style="color:${grade.color};font-weight:600;">Grade ${patient.aiGrade} - ${grade.label}</span>`}</td>
       <td>${getStatusBadge(patient.doctorStatus)}</td>
       <td><button class="btn btn-sm btn-outline-primary" onclick="viewReport('${escapeHtml(patient.id)}')">View</button></td>
     </tr>`;
@@ -78,19 +81,21 @@ function renderReports() {
 function viewReport(patientId) {
   const patient = clinicPatients.find(item => item.id === patientId);
   if (!patient) return;
-  const grade = getGradeInfo(patient.aiGrade);
+  const hasScreening = patient.aiGrade !== null && patient.aiGrade !== undefined;
+  const grade = hasScreening ? getGradeInfo(patient.aiGrade) : null;
   document.getElementById('modal-content').innerHTML = `
     <div class="patient-info-card mb-16">
       <div class="info-row"><span class="info-label">Patient</span><span class="info-value">${escapeHtml(patient.name)} (${escapeHtml(patient.id)})</span></div>
       <div class="info-row"><span class="info-label">Age / Gender</span><span class="info-value">${patient.age} / ${escapeHtml(patient.gender)}</span></div>
+      <div class="info-row"><span class="info-label">Date of birth</span><span class="info-value">${formatDate(patient.dob)}</span></div>
       <div class="info-row"><span class="info-label">Date</span><span class="info-value">${formatDate(patient.date)}</span></div>
       <div class="info-row"><span class="info-label">Blood Sugar</span><span class="info-value">${escapeHtml(patient.sugar)}</span></div>
     </div>
     <div class="grid-2 mb-16"><div><strong>Left Eye:</strong> ${getEyeStatusBadge(patient.leftStatus)}</div><div><strong>Right Eye:</strong> ${getEyeStatusBadge(patient.rightStatus)}</div></div>
-    <div class="grade-display mb-16">
+    ${hasScreening ? `<div class="grade-display mb-16">
       <div class="grade-circle grade-${patient.aiGrade}">${patient.aiGrade}</div>
       <div class="grade-info"><div class="grade-title">${grade.label}</div><div class="grade-desc">${grade.severity} · Reviewed by ${escapeHtml(patient.doctor)}</div></div>
-    </div>
+    </div>` : '<p class="text-muted mb-16">This patient has not been screened yet.</p>'}
     ${patient.description ? `<div style="margin-bottom:16px;"><label class="form-label">Doctor's Diagnosis</label><p style="padding:12px;background:var(--bg-body);border-radius:var(--radius-sm);font-size:0.9rem;">${escapeHtml(patient.description)}</p></div>` : ''}
     ${patient.treatment ? `<div><label class="form-label">Suggested Treatment</label><p style="padding:12px;background:var(--success-bg);border-radius:var(--radius-sm);font-size:0.9rem;border:1px solid var(--success-light);">${escapeHtml(patient.treatment)}</p></div>` : '<p class="text-muted">Pending doctor review.</p>'}`;
   document.getElementById('report-modal').style.display = 'flex';
@@ -100,13 +105,108 @@ function closeModal() {
   document.getElementById('report-modal').style.display = 'none';
 }
 
+function resetImageCheck(eye) {
+  const file = window.UPLOADED_FILES?.[`file-${eye}`];
+  const button = document.getElementById(`check-${eye}-image`);
+  const status = document.getElementById(`${eye}-image-check`);
+  validatedEyeFiles[eye] = null;
+  button.disabled = !file;
+  button.textContent = file ? `Check ${eye} image` : `Upload ${eye} image first`;
+  status.className = 'image-check-status';
+  status.textContent = file ? `${file.name} needs checking.` : '';
+}
+
+function rejectEyeImage(eye, reason) {
+  const input = document.getElementById(`file-${eye}`);
+  const zone = document.getElementById(`upload-${eye}`);
+  const button = document.getElementById(`check-${eye}-image`);
+  const status = document.getElementById(`${eye}-image-check`);
+  delete window.UPLOADED_FILES[`file-${eye}`];
+  input.value = '';
+  zone.classList.remove('has-image');
+  zone.querySelector('.upload-preview')?.remove();
+  zone.querySelector('.preview-text')?.remove();
+  validatedEyeFiles[eye] = null;
+  button.disabled = true;
+  button.textContent = `Upload ${eye} image first`;
+  status.className = 'image-check-status error';
+  status.textContent = reason;
+  showToast(reason, 'error');
+}
+
+async function checkEyeImage(eye) {
+  const file = window.UPLOADED_FILES?.[`file-${eye}`];
+  const button = document.getElementById(`check-${eye}-image`);
+  const status = document.getElementById(`${eye}-image-check`);
+  if (!file) {
+    resetImageCheck(eye);
+    return;
+  }
+
+  button.disabled = true;
+  button.textContent = `Checking ${eye} image...`;
+  status.className = 'image-check-status';
+  status.textContent = 'Checking retinal appearance and focus...';
+  const imageData = new FormData();
+  imageData.append('image', file, file.name);
+  try {
+    const result = await apiRequest('/api/validate-image', {
+      method: 'POST',
+      body: imageData,
+    });
+    if (window.UPLOADED_FILES?.[`file-${eye}`] !== file) return;
+    if (!result.valid) {
+      rejectEyeImage(eye, result.reason);
+      return;
+    }
+    validatedEyeFiles[eye] = file;
+    status.className = 'image-check-status success';
+    status.textContent = `✓ ${result.reason}`;
+  } catch (error) {
+    status.className = 'image-check-status error';
+    status.textContent = error.message;
+    showToast(error.message, 'error');
+  } finally {
+    if (window.UPLOADED_FILES?.[`file-${eye}`] !== file) {
+      resetImageCheck(eye);
+    } else {
+      button.disabled = false;
+      if (validatedEyeFiles[eye] === file) {
+        button.textContent = `Check ${eye} image again`;
+      } else {
+        button.textContent = `Check ${eye} image`;
+      }
+    }
+  }
+}
+
+function setupEyeImageCheck(eye) {
+  const input = document.getElementById(`file-${eye}`);
+  const zone = document.getElementById(`upload-${eye}`);
+  const button = document.getElementById(`check-${eye}-image`);
+  input.addEventListener('change', () => resetImageCheck(eye));
+  zone.addEventListener('drop', () => resetImageCheck(eye));
+  button.addEventListener('click', () => checkEyeImage(eye));
+  resetImageCheck(eye);
+}
+
 async function handleSubmit(event) {
   event.preventDefault();
-  const left = window.UPLOADED_FILES?.['file-left'];
-  const right = window.UPLOADED_FILES?.['file-right'];
+  const selectedImages = {
+    left: window.UPLOADED_FILES?.['file-left'],
+    right: window.UPLOADED_FILES?.['file-right'],
+  };
+  const left = selectedImages.left;
+  const right = selectedImages.right;
   if (!left && !right) {
     showToast('Please upload at least one retinal image.', 'warning');
     return;
+  }
+  for (const [eye, file] of Object.entries(selectedImages)) {
+    if (file && validatedEyeFiles[eye] !== file) {
+      showToast(`Check the ${eye} image before submitting.`, 'warning');
+      return;
+    }
   }
 
   const form = event.target;
@@ -125,6 +225,10 @@ async function handleSubmit(event) {
     showToast(message, 'success');
     form.reset();
     window.UPLOADED_FILES = {};
+    for (const eye of ['left', 'right']) {
+      document.getElementById(`file-${eye}`).value = '';
+      resetImageCheck(eye);
+    }
     document.querySelectorAll('.upload-zone').forEach(zone => {
       zone.classList.remove('has-image');
       zone.querySelector('.upload-preview')?.remove();
@@ -157,6 +261,9 @@ async function initializeClinic() {
   populateNavbar(user);
   setupUploadZone('upload-left', 'file-left');
   setupUploadZone('upload-right', 'file-right');
+  setupEyeImageCheck('left');
+  setupEyeImageCheck('right');
+  setupCalculatedAgePreview('patient-dob', 'patient-age-preview');
   document.getElementById('patient-form').addEventListener('submit', handleSubmit);
   document.getElementById('report-modal').addEventListener('click', event => {
     if (event.target === event.currentTarget) closeModal();

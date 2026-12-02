@@ -45,6 +45,7 @@
           <li><button class="sidebar-link" data-section="sec-patients" onclick="switchSection('sec-patients')"><span class="link-icon">🧑</span><span>All Patients</span></button></li>
           <li><button class="sidebar-link" data-section="sec-doctors" onclick="switchSection('sec-doctors')"><span class="link-icon">👨‍⚕️</span><span>All Doctors</span></button></li>
           <li><button class="sidebar-link" data-section="sec-clinics" onclick="switchSection('sec-clinics')"><span class="link-icon">🏥</span><span>All Clinics</span></button></li>
+          <li><button class="sidebar-link" data-section="sec-users" onclick="switchSection('sec-users')"><span class="link-icon">👥</span><span>User Accounts</span></button></li>
         </ul>
       </div>
       <div class="sidebar-section">
@@ -173,7 +174,7 @@
         <div class="table-wrapper">
           <table class="data-table">
             <thead>
-              <tr><th>ID</th><th>Name</th><th>Age</th><th>Gender</th><th>Date</th><th>AI Grade</th><th>Status</th><th>Doctor</th></tr>
+              <tr><th>ID</th><th>Name</th><th>Calculated age</th><th>Gender</th><th>Date</th><th>AI Grade</th><th>Status</th><th>Doctor</th></tr>
             </thead>
             <tbody id="admin-patients-body"></tbody>
           </table>
@@ -196,6 +197,105 @@
           <p>Registered clinics and their screening activity.</p>
         </div>
         <div class="grid-3" id="admin-clinics-grid"></div>
+      </div>
+
+      <!-- ========== SECTION: User Accounts ========== -->
+      <div class="content-section" id="sec-users">
+        <div class="page-header">
+          <h1>👥 User Accounts</h1>
+          <p>Create login accounts for patients, doctors, and clinics. Profile IDs are generated automatically.</p>
+        </div>
+
+        <div class="card mb-24">
+          <div class="card-header"><h3>➕ Create User Account</h3></div>
+          <div class="card-body">
+            <form id="admin-user-form">
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label" for="new-user-role">Account role</label>
+                  <select class="form-select" id="new-user-role" name="role" required>
+                    <option value="patient">Patient</option>
+                    <option value="doctor">Doctor</option>
+                    <option value="clinic">Clinic</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="new-user-name">Full name / clinic name</label>
+                  <input class="form-input" id="new-user-name" name="name" maxlength="120" required>
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label" for="new-user-username">Username</label>
+                  <input class="form-input" id="new-user-username" name="username" maxlength="128" autocomplete="off" required>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="new-user-password">Temporary password</label>
+                  <input class="form-input" id="new-user-password" name="password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required>
+                  <div class="form-hint">Use at least 8 characters and share it with the account holder securely.</div>
+                </div>
+              </div>
+
+              <div id="new-user-patient-fields">
+                <div class="form-row">
+                  <div class="form-group">
+                    <label class="form-label" for="new-patient-dob">Date of birth</label>
+                    <input class="form-input" id="new-patient-dob" name="dob" type="date" data-role-required>
+                    <div class="form-hint">Calculated age: <output id="new-patient-age-preview" aria-live="polite">—</output></div>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="new-patient-gender">Gender</label>
+                    <select class="form-select" id="new-patient-gender" name="gender" data-role-required>
+                      <option value="">Select gender</option>
+                      <option>Female</option>
+                      <option>Male</option>
+                      <option>Other</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="form-row">
+                  <div class="form-group">
+                    <label class="form-label" for="new-patient-phone">Phone</label>
+                    <input class="form-input" id="new-patient-phone" name="phone" maxlength="40">
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="new-patient-email">Email</label>
+                    <input class="form-input" id="new-patient-email" name="email" type="email" maxlength="120">
+                  </div>
+                </div>
+                <div class="form-row">
+                  <div class="form-group">
+                    <label class="form-label" for="new-patient-sugar">Fasting blood sugar (mg/dL)</label>
+                    <input class="form-input" id="new-patient-sugar" name="sugar" type="number" min="0" max="1000" step="any" placeholder="Optional">
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="new-patient-history">Medical history</label>
+                    <input class="form-input" id="new-patient-history" name="history" maxlength="256" placeholder="Optional">
+                  </div>
+                </div>
+              </div>
+
+              <div id="new-user-doctor-fields" hidden>
+                <div class="form-group">
+                  <label class="form-label" for="new-doctor-specialty">Specialty</label>
+                  <input class="form-input" id="new-doctor-specialty" name="specialty" maxlength="100" data-role-required>
+                </div>
+              </div>
+
+              <button class="btn btn-primary" type="submit" id="create-user-button">Create Account</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h3>Registered Accounts</h3></div>
+          <div class="table-wrapper">
+            <table class="data-table">
+              <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Profile ID</th><th>Status</th></tr></thead>
+              <tbody id="admin-users-body"></tbody>
+            </table>
+          </div>
+        </div>
       </div>
 
       <!-- ========== SECTION: Reports & Analytics ========== -->

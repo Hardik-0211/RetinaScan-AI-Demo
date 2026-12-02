@@ -46,11 +46,11 @@
         <div class="search-bar">
           <div class="search-input-wrapper">
             <span class="search-icon-left">🔎</span>
-            <input type="text" class="form-input" id="patient-search" placeholder="Enter your Patient ID (e.g. PT-10042)" value="PT-10042">
+            <input type="text" class="form-input" id="patient-search" placeholder="Your Patient ID will be filled in automatically">
           </div>
           <button class="btn btn-primary" onclick="searchCase()">Search</button>
         </div>
-        <p class="text-sm text-center mt-8 text-muted">Try: PT-10042, PT-10043, PT-10044, PT-10045, PT-10046</p>
+        <p class="text-sm text-center mt-8 text-muted">Your assigned patient profile is filled in automatically after login.</p>
       </div>
 
       <!-- Results (hidden by default) -->
@@ -68,6 +68,7 @@
                   <div class="info-row"><span class="info-label">Patient ID</span><span class="info-value" id="r-id"></span></div>
                   <div class="info-row"><span class="info-label">Name</span><span class="info-value" id="r-name"></span></div>
                   <div class="info-row"><span class="info-label">Age / Gender</span><span class="info-value" id="r-age"></span></div>
+                  <div class="info-row"><span class="info-label">Date of birth</span><span class="info-value" id="r-dob"></span></div>
                   <div class="info-row"><span class="info-label">Screening Date</span><span class="info-value" id="r-date"></span></div>
                   <div class="info-row"><span class="info-label">Reviewed By</span><span class="info-value" id="r-doctor"></span></div>
                 </div>

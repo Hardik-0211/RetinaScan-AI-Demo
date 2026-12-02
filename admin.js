@@ -34,7 +34,9 @@ async function renderAdminPatients() {
         <td>${patient.age}</td>
         <td>${escapeHtml(patient.gender)}</td>
         <td>${formatDate(patient.date)}</td>
-        <td><span style="color:${grade.color};font-weight:600;">Grade ${patient.aiGrade} - ${grade.label}</span></td>
+        <td>${patient.aiGrade === null
+          ? 'Not screened'
+          : `<span style="color:${grade.color};font-weight:600;">Grade ${patient.aiGrade} - ${grade.label}</span>`}</td>
         <td>${getStatusBadge(patient.doctorStatus)}</td>
         <td>${escapeHtml(patient.doctor)}</td>
       </tr>`;
@@ -67,6 +69,54 @@ function renderAdminClinics(records) {
         <div class="text-sm text-muted">Total Screenings</div>
       </div>
     </div>`).join('');
+}
+
+function renderAdminUsers(records) {
+  const body = document.getElementById('admin-users-body');
+  body.innerHTML = records.length ? records.map(account => `
+    <tr>
+      <td>${escapeHtml(account.name)}</td>
+      <td>${escapeHtml(account.username)}</td>
+      <td>${escapeHtml(account.role.charAt(0).toUpperCase() + account.role.slice(1))}</td>
+      <td><strong>${escapeHtml(account.recordId)}</strong></td>
+      <td><span class="badge ${account.active ? 'badge-success' : 'badge-neutral'}">${account.active ? 'Active' : 'Disabled'}</span></td>
+    </tr>`).join('') : '<tr><td colspan="5" class="text-center text-muted">No user accounts found.</td></tr>';
+}
+
+function updateAccountFields() {
+  const role = document.getElementById('new-user-role').value;
+  const patientFields = document.getElementById('new-user-patient-fields');
+  const doctorFields = document.getElementById('new-user-doctor-fields');
+  patientFields.hidden = role !== 'patient';
+  doctorFields.hidden = role !== 'doctor';
+  document.querySelectorAll('[data-role-required]').forEach(field => {
+    field.required = field.closest(`#new-user-${role}-fields`) !== null;
+  });
+}
+
+async function createAdminUser(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = document.getElementById('create-user-button');
+  button.disabled = true;
+  try {
+    const result = await apiRequest('/api/admin/users', {
+      method: 'POST',
+      body: JSON.stringify(Object.fromEntries(new FormData(form).entries())),
+    });
+    showToast(
+      `Created ${result.user.role} account. Profile ID: ${result.user.recordId}`,
+      'success',
+    );
+    form.reset();
+    updateAccountFields();
+    const usersResult = await apiRequest('/api/admin/users');
+    renderAdminUsers(usersResult.users);
+  } catch (error) {
+    showToast(error.message, 'error');
+  } finally {
+    button.disabled = false;
+  }
 }
 
 function renderActivity(records) {
@@ -106,11 +156,16 @@ async function initializeAdmin() {
   const user = await checkAuth('admin');
   if (!user) return;
   populateNavbar(user);
-  const [dashboard, patientResult, doctorResult, clinicResult] = await Promise.all([
+  setupCalculatedAgePreview('new-patient-dob', 'new-patient-age-preview');
+  document.getElementById('admin-user-form').addEventListener('submit', createAdminUser);
+  document.getElementById('new-user-role').addEventListener('change', updateAccountFields);
+  updateAccountFields();
+  const [dashboard, patientResult, doctorResult, clinicResult, usersResult] = await Promise.all([
     apiRequest('/api/dashboard'),
     apiRequest('/api/patients'),
     apiRequest('/api/doctors'),
     apiRequest('/api/clinics'),
+    apiRequest('/api/admin/users'),
   ]);
   document.getElementById('admin-total-patients').textContent = dashboard.totalPatients;
   document.getElementById('admin-active-clinics').textContent = dashboard.activeClinics;
@@ -124,6 +179,7 @@ async function initializeAdmin() {
   renderAdminPatients();
   renderAdminDoctors(doctorResult.doctors);
   renderAdminClinics(clinicResult.clinics);
+  renderAdminUsers(usersResult.users);
   renderActivity(dashboard.activity);
   renderBarChart('screenings-chart', dashboard.dailyScreenings);
   renderBarChart('monthly-chart', dashboard.monthlyScreenings);

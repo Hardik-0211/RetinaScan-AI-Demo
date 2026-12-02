@@ -1,41 +1,58 @@
 from __future__ import annotations
 
 import atexit
-import hmac
+import getpass
+import html
 import io
 import os
 import re
 import secrets
+import smtplib
+import ssl
+import sys
+import threading
 import uuid
-from datetime import datetime, timedelta, timezone
-from functools import wraps
+from datetime import date, datetime, timedelta, timezone
+from email.headerregistry import Address
+from email.message import EmailMessage
+from functools import lru_cache, wraps
 from typing import Any, Callable
 
 import numpy as np
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 from bson import ObjectId
 from dotenv import load_dotenv
 from flask import Flask, jsonify, redirect, request, send_file, send_from_directory, session, url_for
 from gridfs import GridFSBucket
 from gridfs.errors import NoFile
 from PIL import Image, ImageOps, UnidentifiedImageError
-from pymongo import DESCENDING, MongoClient
-from pymongo.errors import PyMongoError
+from pymongo import ASCENDING, DESCENDING, MongoClient
+from pymongo.errors import DuplicateKeyError, PyMongoError
 from torchvision import models
 from werkzeug.exceptions import RequestEntityTooLarge
+from werkzeug.security import check_password_hash, generate_password_hash
 
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 load_dotenv(os.path.join(BASE_DIR, ".env"))
 
 MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024
+SCAN_IMAGE_DIR = os.path.join(BASE_DIR, "uploads")
 ALLOWED_IMAGE_FORMATS = {
     "JPEG": "image/jpeg",
     "PNG": "image/png",
     "WEBP": "image/webp",
 }
+IMAGE_FILE_EXTENSIONS = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+}
 WEIGHTS_PATH = os.path.join(BASE_DIR, "model", "DR_effinetB6_best.pth")
+RETINAL_REFERENCE_DIR = os.path.join(BASE_DIR, "Images")
+RETINAL_QUALITY_SIZE = 256
 THRESHOLDS = [0.5422, 1.3408, 2.5937, 3.4878]
 GRADE_INFO = [
     ("No DR", "Normal"),
@@ -44,50 +61,17 @@ GRADE_INFO = [
     ("Severe NPDR", "High Risk"),
     ("Proliferative DR", "Critical"),
 ]
-
-DEMO_PATIENTS = [
-    {"_id": "PT-10042", "name": "Aarya Patel", "age": 58, "gender": "Female", "phone": "+91 98765 43210", "email": "aarya.p@mail.com", "sugar": "186 mg/dL", "history": "Type 2 Diabetes (12 yrs), Hypertension", "notes": "Previous laser treatment on left eye", "date": "2026-10-01", "leftStatus": "DR Detected", "rightStatus": "Clear", "aiGrade": 2, "doctorStatus": "Reviewed", "doctor": "Dr. Rakesh Sharma", "priority": 2, "treatment": "Pan-retinal photocoagulation recommended. Follow-up in 3 months.", "description": "Moderate NPDR detected in left eye. Right eye appears normal. Recommend close monitoring.", "confidence": 87, "findings": ["Microaneurysms detected in temporal region", "Hard exudates near macula", "Dot-blot hemorrhages in inferior quadrant"]},
-    {"_id": "PT-10043", "name": "Rajesh Kumar", "age": 45, "gender": "Male", "phone": "+91 87654 32109", "email": "rajesh.k@mail.com", "sugar": "210 mg/dL", "history": "Type 2 Diabetes (8 yrs)", "notes": "Family history of glaucoma", "date": "2026-10-01", "leftStatus": "DR Detected", "rightStatus": "DR Detected", "aiGrade": 3, "doctorStatus": "Pending", "doctor": "-", "priority": 1, "treatment": "", "description": "", "confidence": 91, "findings": ["Microaneurysms detected in temporal region", "Hard exudates near macula", "Dot-blot hemorrhages in inferior quadrant", "Cotton wool spots observed"]},
-    {"_id": "PT-10044", "name": "Sunita Devi", "age": 62, "gender": "Female", "phone": "+91 76543 21098", "email": "sunita.d@mail.com", "sugar": "142 mg/dL", "history": "Type 1 Diabetes (20 yrs), Cataract surgery 2024", "notes": "", "date": "2026-09-30", "leftStatus": "Clear", "rightStatus": "Mild DR", "aiGrade": 1, "doctorStatus": "Reviewed", "doctor": "Dr. Priya Menon", "priority": 3, "treatment": "Monitor blood sugar. Annual retinal screening.", "description": "Mild NPDR in right eye. Few microaneurysms detected. No immediate intervention needed.", "confidence": 83, "findings": ["Microaneurysms detected in temporal region", "Hard exudates near macula"]},
-    {"_id": "PT-10045", "name": "Mohammed Farooq", "age": 55, "gender": "Male", "phone": "+91 65432 10987", "email": "farooq.m@mail.com", "sugar": "198 mg/dL", "history": "Type 2 Diabetes (15 yrs), Kidney disease", "notes": "On dialysis twice weekly", "date": "2026-09-30", "leftStatus": "Severe DR", "rightStatus": "DR Detected", "aiGrade": 4, "doctorStatus": "Reviewed", "doctor": "Dr. Rakesh Sharma", "priority": 1, "treatment": "Urgent referral to vitreoretinal specialist. Anti-VEGF injections recommended.", "description": "Proliferative DR in left eye with neovascularization. Moderate NPDR in right eye.", "confidence": 96, "findings": ["Microaneurysms detected in temporal region", "Hard exudates near macula", "Dot-blot hemorrhages in inferior quadrant", "Cotton wool spots observed", "Neovascularization at disc (NVD)"]},
-    {"_id": "PT-10046", "name": "Lakshmi Narayan", "age": 48, "gender": "Female", "phone": "+91 54321 09876", "email": "lakshmi.n@mail.com", "sugar": "156 mg/dL", "history": "Type 2 Diabetes (5 yrs)", "notes": "First screening", "date": "2026-09-29", "leftStatus": "Clear", "rightStatus": "Clear", "aiGrade": 0, "doctorStatus": "Reviewed", "doctor": "Dr. Priya Menon", "priority": 4, "treatment": "No treatment needed. Annual follow-up recommended.", "description": "No signs of diabetic retinopathy in either eye. Healthy retinal appearance.", "confidence": 78, "findings": ["Microaneurysms detected in temporal region"]},
-    {"_id": "PT-10047", "name": "Vikram Singh", "age": 67, "gender": "Male", "phone": "+91 43210 98765", "email": "vikram.s@mail.com", "sugar": "224 mg/dL", "history": "Type 2 Diabetes (18 yrs), Stroke 2023", "notes": "Poor sugar control", "date": "2026-10-02", "leftStatus": "DR Detected", "rightStatus": "Severe DR", "aiGrade": 3, "doctorStatus": "Pending", "doctor": "-", "priority": 1, "treatment": "", "description": "", "confidence": 92, "findings": ["Microaneurysms detected in temporal region", "Hard exudates near macula", "Dot-blot hemorrhages in inferior quadrant", "Cotton wool spots observed"]},
-    {"_id": "PT-10048", "name": "Anita Sharma", "age": 52, "gender": "Female", "phone": "+91 32109 87654", "email": "anita.s@mail.com", "sugar": "175 mg/dL", "history": "Type 2 Diabetes (10 yrs)", "notes": "Allergic to fluorescein", "date": "2026-10-02", "leftStatus": "Mild DR", "rightStatus": "Clear", "aiGrade": 1, "doctorStatus": "Pending", "doctor": "-", "priority": 3, "treatment": "", "description": "", "confidence": 84, "findings": ["Microaneurysms detected in temporal region", "Hard exudates near macula"]},
-    {"_id": "PT-10049", "name": "Deepak Verma", "age": 61, "gender": "Male", "phone": "+91 21098 76543", "email": "deepak.v@mail.com", "sugar": "190 mg/dL", "history": "Type 2 Diabetes (14 yrs), Hypertension", "notes": "", "date": "2026-10-02", "leftStatus": "DR Detected", "rightStatus": "DR Detected", "aiGrade": 2, "doctorStatus": "Pending", "doctor": "-", "priority": 2, "treatment": "", "description": "", "confidence": 88, "findings": ["Microaneurysms detected in temporal region", "Hard exudates near macula", "Dot-blot hemorrhages in inferior quadrant"]},
-]
-
-DEMO_DOCTORS = [
-    {"_id": "DR-001", "name": "Dr. Rakesh Sharma", "spec": "Vitreoretinal Surgeon", "status": "online", "casesToday": 12, "currentCase": "PT-10047", "avatar": "RS"},
-    {"_id": "DR-002", "name": "Dr. Priya Menon", "spec": "Ophthalmologist", "status": "online", "casesToday": 8, "currentCase": None, "avatar": "PM"},
-    {"_id": "DR-003", "name": "Dr. Arun Joshi", "spec": "Retina Specialist", "status": "offline", "casesToday": 5, "currentCase": None, "avatar": "AJ"},
-    {"_id": "DR-004", "name": "Dr. Kavita Reddy", "spec": "Ophthalmologist", "status": "online", "casesToday": 10, "currentCase": "PT-10049", "avatar": "KR"},
-    {"_id": "DR-005", "name": "Dr. Sanjay Gupta", "spec": "Vitreoretinal Surgeon", "status": "busy", "casesToday": 15, "currentCase": "PT-10043", "avatar": "SG"},
-    {"_id": "DR-006", "name": "Dr. Neha Kapoor", "spec": "Retina Specialist", "status": "offline", "casesToday": 0, "currentCase": None, "avatar": "NK"},
-]
-
-DEMO_CLINICS = [
-    {"_id": "CL-001", "name": "Retina Care Clinic, Mumbai", "active": True, "totalScans": 342},
-    {"_id": "CL-002", "name": "Eye Health Centre, Delhi", "active": True, "totalScans": 215},
-    {"_id": "CL-003", "name": "Vision Plus, Bangalore", "active": True, "totalScans": 189},
-]
-
-DEMO_ACTIVITY = [
-    {"_id": "seed-activity-1", "timestamp": "2026-10-03 10:32", "user": "Retina Care Clinic", "role": "Clinic", "action": "Upload", "details": "Submitted scan for Deepak Verma (PT-10049)"},
-    {"_id": "seed-activity-2", "timestamp": "2026-10-03 10:28", "user": "Dr. Rakesh Sharma", "role": "Doctor", "action": "Approve", "details": "Approved case PT-10042 (Aarya Patel)"},
-    {"_id": "seed-activity-3", "timestamp": "2026-10-03 10:15", "user": "Eye Health Centre", "role": "Clinic", "action": "Upload", "details": "Submitted scan for Anita Sharma (PT-10048)"},
-    {"_id": "seed-activity-4", "timestamp": "2026-10-03 09:55", "user": "Dr. Priya Menon", "role": "Doctor", "action": "Approve", "details": "Approved case PT-10044 (Sunita Devi)"},
-    {"_id": "seed-activity-5", "timestamp": "2026-10-03 09:40", "user": "Dr. Kavita Reddy", "role": "Doctor", "action": "Login", "details": "Went online"},
-    {"_id": "seed-activity-6", "timestamp": "2026-10-02 18:30", "user": "Admin User", "role": "Admin", "action": "Config", "details": "Updated AI model to v3.2"},
-    {"_id": "seed-activity-7", "timestamp": "2026-10-02 16:20", "user": "Dr. Sanjay Gupta", "role": "Doctor", "action": "Approve", "details": "Approved case PT-10045 (Mohammed Farooq)"},
-    {"_id": "seed-activity-8", "timestamp": "2026-10-02 14:10", "user": "Vision Plus Clinic", "role": "Clinic", "action": "Upload", "details": "Submitted scan for Vikram Singh (PT-10047)"},
-]
-
-ROLE_USERS = {
-    "patient": {"name": "Aarya Patel", "role": "Patient", "id": "PT-10042"},
-    "clinic": {"name": "Retina Care Clinic", "role": "Clinic", "id": "CL-001"},
-    "doctor": {"name": "Dr. Rakesh Sharma", "role": "Doctor", "id": "DR-001"},
-    "admin": {"name": "Admin User", "role": "Admin", "id": "AD-001"},
+REJECTION_REASON_LABELS = {
+    "image_quality": "Image quality is insufficient for a reliable assessment.",
+    "not_retinal": "The image is not a gradable retinal fundus photograph.",
+    "patient_mismatch": "Patient details or eye laterality could not be verified.",
+    "incomplete_information": "Required patient information is missing.",
+    "duplicate_submission": "This is a duplicate screening submission.",
+    "other": "Other reason; see the doctor's notes.",
 }
+MANAGED_ACCOUNT_ROLES = {"patient", "clinic", "doctor"}
+LOGIN_ROLES = MANAGED_ACCOUNT_ROLES | {"admin"}
+ADMIN_PROFILE = {"name": "Admin User", "role": "Admin", "id": "AD-001"}
 
 app = Flask(__name__)
 app.config.update(
@@ -112,29 +96,44 @@ patients = mongo_database["patients"]
 doctors = mongo_database["doctors"]
 clinics = mongo_database["clinics"]
 activity_log = mongo_database["activity"]
+users = mongo_database["users"]
+
+
+def bootstrap_admin_account(username: str, password: str) -> None:
+    username = username.strip().lower()
+    if not username or not password:
+        return
+    users.update_one(
+        {"username": username, "role": "admin"},
+        {
+            "$set": {
+                "username": username,
+                "passwordHash": generate_password_hash(password),
+                "role": "admin",
+                "name": ADMIN_PROFILE["name"],
+                "recordId": ADMIN_PROFILE["id"],
+                "active": True,
+            },
+            "$setOnInsert": {"createdAt": datetime.now(timezone.utc)},
+        },
+        upsert=True,
+    )
+
+
 try:
     mongo_client.admin.command("ping")
     scan_records.create_index([("createdAt", DESCENDING)])
     patients.create_index([("date", DESCENDING)])
     doctors.create_index([("status", 1)])
     activity_log.create_index([("createdAt", DESCENDING)])
-    for collection, documents in (
-        (patients, DEMO_PATIENTS),
-        (doctors, DEMO_DOCTORS),
-        (clinics, DEMO_CLINICS),
-        (activity_log, DEMO_ACTIVITY),
-    ):
-        for document in documents:
-            seed_document = document.copy()
-            if collection is activity_log:
-                seed_document["createdAt"] = datetime.strptime(
-                    document["timestamp"], "%Y-%m-%d %H:%M"
-                ).replace(tzinfo=timezone.utc)
-            collection.update_one(
-                {"_id": seed_document["_id"]},
-                {"$setOnInsert": seed_document},
-                upsert=True,
-            )
+    users.create_index(
+        [("username", ASCENDING), ("role", ASCENDING)],
+        unique=True,
+    )
+    bootstrap_admin_account(
+        os.environ.get("BOOTSTRAP_ADMIN_USERNAME", ""),
+        os.environ.get("BOOTSTRAP_ADMIN_PASSWORD", ""),
+    )
 except PyMongoError as exc:
     app.logger.exception("Could not initialize the local MongoDB database")
     raise RuntimeError("MongoDB is required; check MONGODB_URI and start the server") from exc
@@ -154,6 +153,7 @@ def build_model() -> nn.Module:
 
 
 model = build_model() if os.path.exists(WEIGHTS_PATH) else None
+_model_inference_lock = threading.Lock()
 
 
 def require_roles(*allowed_roles: str) -> Callable:
@@ -176,11 +176,79 @@ def require_roles(*allowed_roles: str) -> Callable:
     return decorator
 
 
+def parse_patient_dob(value: Any, today: date | None = None) -> tuple[str, int]:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("Date of birth is required")
+    try:
+        birth_date = date.fromisoformat(value)
+    except ValueError:
+        raise ValueError("Enter a valid date of birth") from None
+    if birth_date.isoformat() != value:
+        raise ValueError("Enter a valid date of birth")
+
+    reference_date = today or datetime.now(timezone.utc).date()
+    age = reference_date.year - birth_date.year
+    if (reference_date.month, reference_date.day) < (birth_date.month, birth_date.day):
+        age -= 1
+    if not 1 <= age <= 120:
+        raise ValueError("Age calculated from date of birth must be between 1 and 120")
+    return birth_date.isoformat(), age
+
+
+def parse_blood_sugar_value(value: Any) -> float | None:
+    if value is None:
+        return None
+    match = re.fullmatch(
+        r"\s*(\d+(?:\.\d+)?)\s*(?:mg\s*/\s*dl)?\s*",
+        str(value),
+        re.IGNORECASE,
+    )
+    if not match:
+        return None
+    level = float(match.group(1))
+    return level if np.isfinite(level) else None
+
+
+def normalize_blood_sugar(value: Any, required: bool = False) -> str:
+    raw_value = str(value or "").strip()
+    if not raw_value:
+        if required:
+            raise ValueError("Blood sugar level is required")
+        return "Not provided"
+    level = parse_blood_sugar_value(raw_value)
+    if level is None:
+        raise ValueError("Blood sugar must be a number in mg/dL")
+    if not 0 <= level <= 1000:
+        raise ValueError("Blood sugar must be between 0 and 1000 mg/dL")
+    return f"{level:g} mg/dL"
+
+
+def classify_blood_sugar(value: Any) -> dict[str, str]:
+    level = parse_blood_sugar_value(value)
+    if level is None or level < 0:
+        return {"condition": "Not classified", "severity": "No numeric reading"}
+    if level < 70:
+        condition, severity = "Hypoglycemia", "Dangerously low"
+    elif level < 100:
+        condition, severity = "Normal fasting", "Normal"
+    elif level < 126:
+        condition, severity = "Prediabetes fasting", "Elevated"
+    elif level < 200:
+        condition, severity = "High", "Diabetes range / elevated"
+    elif level < 300:
+        condition, severity = "Very high", "High"
+    else:
+        condition, severity = "Extremely high", "Urgent attention"
+    return {"condition": condition, "severity": severity}
+
+
 def serialize_document(document: dict[str, Any] | None) -> dict[str, Any] | None:
     if document is None:
         return None
     result = {key: value for key, value in document.items() if key != "_id"}
     result["id"] = str(document["_id"])
+    if "sugar" in document:
+        result["sugarAssessment"] = classify_blood_sugar(document.get("sugar"))
     return result
 
 
@@ -220,6 +288,66 @@ def grade_prediction(raw_prediction: float) -> int:
     return 4
 
 
+def demo_confidence_score(raw_prediction: float) -> int:
+    if not np.isfinite(raw_prediction):
+        return 50
+
+    grade = grade_prediction(raw_prediction)
+    if grade == 0:
+        boundary = THRESHOLDS[0]
+        interval_width = THRESHOLDS[1] - boundary
+        margin = boundary - raw_prediction
+    elif grade == len(THRESHOLDS):
+        boundary = THRESHOLDS[-1]
+        interval_width = boundary - THRESHOLDS[-2]
+        margin = raw_prediction - boundary
+    else:
+        lower = THRESHOLDS[grade - 1]
+        upper = THRESHOLDS[grade]
+        interval_width = upper - lower
+        margin = min(raw_prediction - lower, upper - raw_prediction)
+
+    normalized_margin = min(max(margin / (interval_width / 2), 0.0), 1.0)
+    return int(round(50 + 50 * normalized_margin))
+
+
+def backfill_demo_confidence(patient_documents: list[dict[str, Any]]) -> None:
+    patients_by_scan_id = {}
+    for patient in patient_documents:
+        if patient.get("confidence") not in (None, 0):
+            continue
+        scan_id = patient.get("scanId")
+        if isinstance(scan_id, str) and ObjectId.is_valid(scan_id):
+            patients_by_scan_id[ObjectId(scan_id)] = patient
+    if not patients_by_scan_id:
+        return
+
+    scans = scan_records.find({"_id": {"$in": list(patients_by_scan_id)}})
+    for scan in scans:
+        patient = patients_by_scan_id[scan["_id"]]
+        patient_grade = patient.get("aiGrade")
+        if type(patient_grade) is not int:
+            continue
+        raw_predictions = []
+        for image_record in scan.get("images", {}).values():
+            prediction = image_record.get("prediction", {})
+            raw_prediction = prediction.get("rawPrediction")
+            if (
+                isinstance(raw_prediction, (int, float))
+                and grade_prediction(float(raw_prediction)) == patient_grade
+            ):
+                raw_predictions.append(float(raw_prediction))
+        if not raw_predictions:
+            continue
+
+        confidence = max(demo_confidence_score(raw) for raw in raw_predictions)
+        patients.update_one(
+            {"_id": patient["_id"]},
+            {"$set": {"confidence": confidence}},
+        )
+        patient["confidence"] = confidence
+
+
 def validate_image(image_bytes: bytes) -> str:
     try:
         with Image.open(io.BytesIO(image_bytes)) as image:
@@ -234,14 +362,152 @@ def validate_image(image_bytes: bytes) -> str:
     return content_type
 
 
+def retinal_image_features(image: Image.Image) -> dict[str, float]:
+    sample = ImageOps.fit(
+        image.convert("RGB"),
+        (RETINAL_QUALITY_SIZE, RETINAL_QUALITY_SIZE),
+        method=Image.Resampling.BILINEAR,
+    )
+    rgb = np.asarray(sample, dtype=np.float32)
+    gray = rgb.mean(axis=2)
+    foreground = gray > 12
+    ys, xs = np.where(foreground)
+    if not len(xs):
+        raise ValueError("No retinal image area was detected")
+
+    border = np.concatenate((
+        gray[:8].ravel(),
+        gray[-8:].ravel(),
+        gray[:, :8].ravel(),
+        gray[:, -8:].ravel(),
+    ))
+    laplacian = (
+        -4 * gray[1:-1, 1:-1]
+        + gray[:-2, 1:-1]
+        + gray[2:, 1:-1]
+        + gray[1:-1, :-2]
+        + gray[1:-1, 2:]
+    )
+    channel_means = rgb[foreground].mean(axis=0)
+    return {
+        "foreground_fraction": float(foreground.mean()),
+        "field_aspect": float(
+            (xs.max() - xs.min() + 1) / (ys.max() - ys.min() + 1)
+        ),
+        "dark_border_fraction": float((border < 12).mean()),
+        "red_green_ratio": float(channel_means[0] / max(channel_means[1], 1)),
+        "texture_std": float(gray[foreground].std()),
+        "sharpness": float(laplacian.var()),
+    }
+
+
+@lru_cache(maxsize=4)
+def _cached_retinal_reference_features(
+    reference_directory: str,
+    reference_signature: tuple[tuple[str, int, int], ...],
+) -> tuple[dict[str, float], ...]:
+    references = []
+    for filename, _, _ in reference_signature:
+        try:
+            with Image.open(os.path.join(reference_directory, filename)) as image:
+                references.append(retinal_image_features(image))
+        except (UnidentifiedImageError, OSError, ValueError):
+            app.logger.warning("Skipping unreadable retinal reference image %s", filename)
+    return tuple(references)
+
+
+def retinal_reference_features() -> tuple[dict[str, float], ...]:
+    reference_directory = os.path.abspath(RETINAL_REFERENCE_DIR)
+    try:
+        filenames = sorted(os.listdir(reference_directory))
+    except OSError:
+        app.logger.exception("Could not read the Images retinal reference folder")
+        return ()
+
+    reference_signature = []
+    for filename in filenames:
+        if os.path.splitext(filename)[1].lower() not in {".jpg", ".jpeg", ".png", ".webp"}:
+            continue
+        try:
+            stat = os.stat(os.path.join(reference_directory, filename))
+        except OSError:
+            app.logger.warning("Skipping inaccessible retinal reference image %s", filename)
+            continue
+        reference_signature.append((filename, stat.st_size, stat.st_mtime_ns))
+    return _cached_retinal_reference_features(
+        reference_directory,
+        tuple(reference_signature),
+    )
+
+
+def validate_retinal_image(image_bytes: bytes) -> dict[str, Any]:
+    try:
+        with Image.open(io.BytesIO(image_bytes)) as image:
+            if min(image.size) < RETINAL_QUALITY_SIZE:
+                return {
+                    "valid": False,
+                    "reason": "Image resolution is too low; upload a larger retinal image.",
+                }
+            features = retinal_image_features(image)
+    except (UnidentifiedImageError, OSError, ValueError) as exc:
+        return {"valid": False, "reason": f"Could not analyze image: {exc}"}
+
+    references = retinal_reference_features()
+    if not references:
+        return {
+            "valid": False,
+            "reason": "No reference images found in the Images folder.",
+        }
+
+    def reference_percentile(feature: str, percentile: float) -> float:
+        return float(np.percentile(
+            [reference[feature] for reference in references],
+            percentile,
+        ))
+
+    fundus_like = (
+        reference_percentile("foreground_fraction", 5) - 0.20
+        <= features["foreground_fraction"]
+        <= reference_percentile("foreground_fraction", 95) + 0.20
+        and reference_percentile("field_aspect", 5) - 0.25
+        <= features["field_aspect"]
+        <= reference_percentile("field_aspect", 95) + 0.25
+        and features["dark_border_fraction"]
+        >= max(0.05, reference_percentile("dark_border_fraction", 1) - 0.10)
+        and features["red_green_ratio"]
+        >= max(1.05, reference_percentile("red_green_ratio", 10) * 0.5)
+        and features["texture_std"]
+        >= max(10, reference_percentile("texture_std", 10) * 0.5)
+    )
+    if not fundus_like:
+        return {
+            "valid": False,
+            "reason": "Image does not resemble a retinal fundus photo in the Images folder.",
+        }
+
+    sharpness_threshold = reference_percentile("sharpness", 10) * 0.75
+    if features["sharpness"] < sharpness_threshold:
+        return {
+            "valid": False,
+            "reason": "Image appears blurred; upload a clearer retinal image.",
+            "sharpness": round(features["sharpness"], 1),
+        }
+    return {
+        "valid": True,
+        "reason": "Image looks like a clear retinal fundus photo.",
+        "sharpness": round(features["sharpness"], 1),
+    }
+
+
 def predict_image(image_bytes: bytes) -> dict[str, Any]:
     if model is None:
         raise RuntimeError("Model weights are not available")
 
     image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
     tensor = ben_graham_preprocess(image)
-    with torch.no_grad():
-        raw_prediction = float(model(tensor).item())
+    with _model_inference_lock:
+        with torch.no_grad():
+            raw_prediction = float(model(tensor).item())
 
     grade = grade_prediction(raw_prediction)
     label, severity = GRADE_INFO[grade]
@@ -249,13 +515,91 @@ def predict_image(image_bytes: bytes) -> dict[str, Any]:
         "grade": grade,
         "label": label,
         "severity": severity,
+        "confidence": demo_confidence_score(raw_prediction),
         "rawPrediction": round(raw_prediction, 4),
         "model": "EfficientNet-B6",
     }
 
 
+def generate_gradcam_heatmap(image_bytes: bytes) -> bytes:
+    if model is None:
+        raise RuntimeError("Model weights are not available")
+
+    try:
+        with Image.open(io.BytesIO(image_bytes)) as uploaded_image:
+            image = uploaded_image.convert("RGB")
+    except (UnidentifiedImageError, OSError, ValueError) as exc:
+        raise ValueError("Could not read the uploaded retinal image") from exc
+
+    tensor = ben_graham_preprocess(image)
+    activations: dict[str, torch.Tensor] = {}
+
+    def capture_feature_map(*hook_args: Any) -> None:
+        feature_map = hook_args[-1]
+        if not isinstance(feature_map, torch.Tensor):
+            raise RuntimeError("The model feature layer did not return a tensor")
+        activations["feature_map"] = feature_map
+
+    with _model_inference_lock:
+        feature_layer = model.features[-1]
+        hook = feature_layer.register_forward_hook(capture_feature_map)
+        try:
+            with torch.enable_grad():
+                prediction = model(tensor)
+                feature_map = activations.get("feature_map")
+                if feature_map is None:
+                    raise RuntimeError("The model did not produce a feature map")
+                gradients, = torch.autograd.grad(
+                    prediction.reshape(-1).sum(),
+                    feature_map,
+                )
+                channel_weights = gradients.mean(dim=(2, 3), keepdim=True)
+                cam = F.relu((channel_weights * feature_map).sum(dim=1, keepdim=True))
+                cam = F.interpolate(
+                    cam,
+                    size=(600, 600),
+                    mode="bilinear",
+                    align_corners=False,
+                )[0, 0]
+                minimum = cam.min()
+                value_range = (cam.max() - minimum).item()
+                if not np.isfinite(value_range) or value_range <= 1e-8:
+                    raise ValueError("The model could not produce a useful heatmap for this image")
+                cam = ((cam - minimum) / value_range).detach().cpu().numpy()
+        finally:
+            hook.remove()
+
+    heatmap_image = Image.fromarray(np.uint8(np.clip(cam, 0, 1) * 255))
+    colored_heatmap = ImageOps.colorize(
+        heatmap_image,
+        black="#102a56",
+        mid="#ffe44d",
+        white="#e43d30",
+    )
+    alpha_mask = heatmap_image.point(lambda value: int(value * 0.5))
+    original_image = ImageOps.fit(
+        image,
+        (600, 600),
+        method=Image.Resampling.LANCZOS,
+    )
+    overlay = Image.composite(colored_heatmap, original_image, alpha_mask)
+    output = io.BytesIO()
+    overlay.save(output, format="JPEG", quality=90)
+    return output.getvalue()
+
+
 def patient_eye_status(grade: int) -> str:
     return ("Clear", "Mild DR", "DR Detected", "Severe DR", "Severe DR")[grade]
+
+
+def remove_local_scan_files(file_paths: list[str]) -> None:
+    for file_path in file_paths:
+        try:
+            os.remove(file_path)
+        except FileNotFoundError:
+            continue
+        except OSError:
+            app.logger.exception("Could not remove incomplete local scan image %s", file_path)
 
 
 @app.errorhandler(RequestEntityTooLarge)
@@ -328,18 +672,39 @@ def login():
     if not isinstance(data, dict):
         data = {}
     role = str(data.get("role", "")).lower()
-    email = str(data.get("email", ""))
+    username = str(data.get("username", "")).strip().lower()
     password = str(data.get("password", ""))
-    expected_email = os.environ.get("DEMO_EMAIL", "demo@retinascan.ai")
-    expected_password = os.environ.get("DEMO_PASSWORD", "demo1234")
 
-    if role not in ROLE_USERS or not (
-        hmac.compare_digest(email.encode("utf-8"), expected_email.encode("utf-8"))
-        and hmac.compare_digest(password.encode("utf-8"), expected_password.encode("utf-8"))
+    if role not in LOGIN_ROLES or not username or not password:
+        return jsonify({"error": "Invalid username, password, or role"}), 401
+
+    account = users.find_one({
+        "username": username,
+        "role": role,
+        "active": {"$ne": False},
+    })
+    if not account or not all(
+        isinstance(account.get(field), str)
+        for field in ("name", "role", "recordId", "passwordHash")
     ):
-        return jsonify({"error": "Invalid demo credentials or role"}), 401
+        return jsonify({"error": "Invalid username, password, or role"}), 401
+    password_hash = account["passwordHash"]
+    try:
+        valid_password = (
+            isinstance(password_hash, str)
+            and check_password_hash(password_hash, password)
+        )
+    except (TypeError, ValueError):
+        app.logger.warning("An account has an invalid stored password hash")
+        valid_password = False
+    if not valid_password:
+        return jsonify({"error": "Invalid username, password, or role"}), 401
 
-    user = ROLE_USERS[role].copy()
+    user = {
+        "name": account["name"],
+        "role": account["role"].capitalize(),
+        "id": str(account["recordId"]),
+    }
     session.clear()
     session["user"] = user
     session.permanent = True
@@ -348,6 +713,107 @@ def login():
     except PyMongoError:
         app.logger.exception("Could not record login activity")
     return jsonify({"user": user})
+
+
+def create_user_account(
+    username: str,
+    password: str,
+    role: str,
+    name: str,
+    record_id: str,
+) -> None:
+    username = username.strip().lower()
+    role = role.strip().lower()
+    if not username or not password or not name.strip() or not record_id.strip():
+        raise ValueError("Username, password, role, name, and record ID are required")
+    if role not in MANAGED_ACCOUNT_ROLES:
+        raise ValueError(f"Role must be one of: {', '.join(sorted(MANAGED_ACCOUNT_ROLES))}")
+
+    users.insert_one({
+        "username": username,
+        "passwordHash": generate_password_hash(password),
+        "role": role,
+        "name": name.strip(),
+        "recordId": record_id.strip(),
+        "active": True,
+        "createdAt": datetime.now(timezone.utc),
+    })
+
+
+def create_user_interactively() -> None:
+    username = input("Username: ")
+    role = input("Role (patient, clinic, doctor): ")
+    name = input("Display name: ")
+    record_id = input("Linked profile ID (for example PT-XXXXXXXX or DR-XXXXXXXX): ")
+    password = getpass.getpass("Password: ")
+    confirmation = getpass.getpass("Confirm password: ")
+    if password != confirmation:
+        raise ValueError("Passwords do not match")
+    create_user_account(username, password, role, name, record_id)
+    print("Account created.")
+
+
+def build_managed_profile(data: dict[str, Any], role: str, record_id: str) -> dict[str, Any]:
+    name = str(data.get("name", "")).strip()
+    now = datetime.now(timezone.utc)
+    if role == "patient":
+        dob, age = parse_patient_dob(data.get("dob"), today=now.date())
+        gender = str(data.get("gender", "")).strip()
+        if gender not in {"Male", "Female", "Other"}:
+            raise ValueError("Select a valid patient gender")
+        return {
+            "_id": record_id,
+            "name": name,
+            "dob": dob,
+            "age": age,
+            "gender": gender,
+            "phone": str(data.get("phone", "")).strip(),
+            "email": str(data.get("email", "")).strip(),
+            "sugar": normalize_blood_sugar(data.get("sugar")),
+            "history": str(data.get("history", "")).strip(),
+            "notes": "",
+            "date": now.date().isoformat(),
+            "leftStatus": "Not screened",
+            "rightStatus": "Not screened",
+            "aiGrade": None,
+            "doctorStatus": "Not screened",
+            "doctor": "-",
+            "priority": 4,
+            "treatment": "",
+            "description": "",
+            "confidence": 0,
+            "findings": [],
+            "createdAt": now,
+        }
+    if role == "clinic":
+        return {
+            "_id": record_id,
+            "name": name,
+            "active": True,
+            "totalScans": 0,
+            "createdAt": now,
+        }
+    specialty = str(data.get("specialty", "")).strip()
+    if not specialty:
+        raise ValueError("Doctor specialty is required")
+    initials = "".join(part[0] for part in name.split()[:2]).upper()
+    return {
+        "_id": record_id,
+        "name": name,
+        "spec": specialty,
+        "status": "offline",
+        "casesToday": 0,
+        "currentCase": None,
+        "avatar": initials,
+        "createdAt": now,
+    }
+
+
+def remove_managed_profile(collection: Any, record_id: str) -> None:
+    try:
+        collection.delete_one({"_id": record_id})
+    except PyMongoError:
+        app.logger.exception("Could not roll back an incomplete user profile")
 
 
 @app.route("/api/session")
@@ -362,6 +828,98 @@ def current_session():
 def logout():
     session.clear()
     return jsonify({"status": "ok"})
+
+
+@app.route("/api/admin/users", methods=["GET", "POST"])
+@require_roles("admin")
+def manage_users():
+    if request.method == "GET":
+        try:
+            account_list = [
+                {
+                    "username": account["username"],
+                    "name": account["name"],
+                    "role": account["role"],
+                    "recordId": account["recordId"],
+                    "active": account.get("active", True),
+                    "createdAt": account.get("createdAt"),
+                }
+                for account in users.find(
+                    {"role": {"$in": sorted(MANAGED_ACCOUNT_ROLES)}},
+                    {"passwordHash": 0},
+                ).sort("createdAt", DESCENDING)
+            ]
+        except PyMongoError:
+            app.logger.exception("Could not list user accounts")
+            return jsonify({"error": "Could not load user accounts"}), 503
+        return jsonify({"users": account_list})
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "User details are required"}), 400
+    username = str(data.get("username", "")).strip().lower()
+    password = data.get("password")
+    role = str(data.get("role", "")).strip().lower()
+    name = str(data.get("name", "")).strip()
+    if role not in MANAGED_ACCOUNT_ROLES:
+        return jsonify({"error": "Choose a patient, clinic, or doctor role"}), 400
+    if not username or len(username) > 128 or not name or len(name) > 120:
+        return jsonify({"error": "Username and display name are required"}), 400
+    if not isinstance(password, str) or len(password) < 8 or len(password) > 128:
+        return jsonify({"error": "Password must be between 8 and 128 characters"}), 400
+
+    if role == "patient":
+        contact_fields = ("phone", "email", "sugar", "history")
+        if any(len(str(data.get(field, ""))) > 256 for field in contact_fields):
+            return jsonify({"error": "Patient details are too long"}), 400
+    if role == "doctor" and len(str(data.get("specialty", ""))) > 100:
+        return jsonify({"error": "Doctor specialty is too long"}), 400
+
+    try:
+        if users.find_one({"username": username}):
+            return jsonify({"error": "That username is already in use"}), 409
+        record_prefix = {"patient": "PT", "clinic": "CL", "doctor": "DR"}[role]
+        record_id = f"{record_prefix}-{uuid.uuid4().hex[:8].upper()}"
+        profile = build_managed_profile(data, role, record_id)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+    profile_collection = {
+        "patient": patients,
+        "clinic": clinics,
+        "doctor": doctors,
+    }[role]
+    profile_created = False
+    try:
+        profile_collection.insert_one(profile)
+        profile_created = True
+        create_user_account(username, password, role, name, record_id)
+    except DuplicateKeyError:
+        if profile_created:
+            remove_managed_profile(profile_collection, record_id)
+        return jsonify({"error": "That username or profile ID is already in use"}), 409
+    except PyMongoError:
+        if profile_created:
+            remove_managed_profile(profile_collection, record_id)
+        app.logger.exception("Could not create user account")
+        return jsonify({"error": "Could not create user account"}), 503
+
+    created_user = {
+        "username": username,
+        "name": name,
+        "role": role,
+        "recordId": record_id,
+        "active": True,
+    }
+    try:
+        log_activity(
+            session["user"],
+            "Create user",
+            f"Created {role} account {username} ({record_id})",
+        )
+    except PyMongoError:
+        app.logger.exception("Could not record user creation activity")
+    return jsonify({"user": created_user}), 201
 
 
 @app.route("/api/health")
@@ -385,6 +943,24 @@ def health():
     })
 
 
+@app.route("/api/validate-image", methods=["POST"])
+@require_roles("clinic")
+def validate_uploaded_retinal_image():
+    file_storage = request.files.get("image")
+    if file_storage is None:
+        return jsonify({"error": "Select an image to check"}), 400
+    image_bytes = file_storage.read(MAX_IMAGE_SIZE_BYTES + 1)
+    if not image_bytes:
+        return jsonify({"error": "The selected image is empty"}), 400
+    if len(image_bytes) > MAX_IMAGE_SIZE_BYTES:
+        return jsonify({"error": "Image must be 10 MB or smaller"}), 413
+    try:
+        validate_image(image_bytes)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 422
+    return jsonify(validate_retinal_image(image_bytes))
+
+
 @app.route("/api/patients")
 @require_roles("patient", "clinic", "doctor")
 def list_patients():
@@ -402,7 +978,8 @@ def list_patients():
         ]
     if status in {"Pending", "Reviewed", "Rejected"}:
         query["doctorStatus"] = status
-    documents = patients.find(query).sort("date", DESCENDING)
+    documents = list(patients.find(query).sort("date", DESCENDING))
+    backfill_demo_confidence(documents)
     return jsonify({"patients": [serialize_document(document) for document in documents]})
 
 
@@ -432,10 +1009,12 @@ def list_doctors():
 @app.route("/api/doctors/me")
 @require_roles("doctor")
 def get_doctor_profile():
-    doctor_id = session["user"]["id"]
-    if session["user"]["role"].lower() == "admin":
-        doctor_id = ROLE_USERS["doctor"]["id"]
-    doctor = doctors.find_one({"_id": doctor_id})
+    user = session["user"]
+    doctor = (
+        doctors.find_one(sort=[("_id", ASCENDING)])
+        if user["role"].lower() == "admin"
+        else doctors.find_one({"_id": user["id"]})
+    )
     if doctor is None:
         return jsonify({"error": "Doctor profile not found"}), 404
     return jsonify({"doctor": serialize_document(doctor)})
@@ -462,8 +1041,16 @@ def update_doctor_status():
     if status not in {"online", "offline"}:
         return jsonify({"error": "Status must be online or offline"}), 400
     user = session["user"]
-    doctor_id = user["id"] if user["role"].lower() == "doctor" else ROLE_USERS["doctor"]["id"]
-    doctors.update_one({"_id": doctor_id}, {"$set": {"status": status}})
+    if user["role"].lower() == "admin":
+        doctor = doctors.find_one(sort=[("_id", ASCENDING)])
+        if doctor is None:
+            return jsonify({"error": "Doctor profile not found"}), 404
+        doctor_id = doctor["_id"]
+    else:
+        doctor_id = user["id"]
+    result = doctors.update_one({"_id": doctor_id}, {"$set": {"status": status}})
+    if result.matched_count == 0:
+        return jsonify({"error": "Doctor profile not found"}), 404
     return jsonify({"status": status})
 
 
@@ -518,6 +1105,170 @@ def dashboard():
     })
 
 
+def send_patient_report_email(patient: dict[str, Any]) -> tuple[bool, str]:
+    recipient = str(patient.get("email", "")).strip()
+    if not recipient:
+        return False, "Patient has no email address on file; report email was not sent."
+    try:
+        recipient_address = Address(addr_spec=recipient)
+    except ValueError:
+        return False, "Patient email address is invalid; report email was not sent."
+
+    mail_server = os.environ.get("MAIL_SERVER", "").strip()
+    mail_port = os.environ.get("MAIL_PORT", "").strip()
+    sender = os.environ.get("MAIL_DEFAULT_SENDER", "").strip()
+    username = os.environ.get("MAIL_USERNAME", "").strip()
+    password = os.environ.get("MAIL_PASSWORD", "")
+    if not mail_server or not mail_port or not sender:
+        return False, "Mail settings are incomplete; report email was not sent."
+    if bool(username) != bool(password):
+        return False, "Mail credentials are incomplete; report email was not sent."
+    try:
+        port = int(mail_port)
+    except ValueError:
+        return False, "MAIL_PORT must be a valid port number; report email was not sent."
+
+    grade = patient.get("aiGrade")
+    if type(grade) is int and grade in range(len(GRADE_INFO)):
+        grade_label, risk_level = GRADE_INFO[grade]
+        assessment = f"Grade {grade} - {grade_label} ({risk_level})"
+    else:
+        assessment = "Not available"
+
+    def format_value(value: Any) -> str:
+        if value is None:
+            return "Not provided"
+        if isinstance(value, datetime):
+            if value.tzinfo is None:
+                return value.isoformat(sep=" ", timespec="minutes")
+            return value.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+        if isinstance(value, (list, tuple)):
+            return "\n".join(str(item) for item in value) or "Not provided"
+        text = str(value).strip()
+        return text or "Not provided"
+
+    confidence = patient.get("confidence")
+    confidence_text = (
+        f"{format_value(confidence)}% (demo threshold-margin estimate; not calibrated)"
+        if isinstance(confidence, (int, float)) and confidence > 0
+        else "Not available"
+    )
+    review_rows = [
+        ("Screening date", patient.get("date")),
+        ("Left eye status", patient.get("leftStatus")),
+        ("Right eye status", patient.get("rightStatus")),
+        ("Assessment", assessment),
+        ("Demo confidence estimate", confidence_text),
+        ("Review status", patient.get("doctorStatus", "Reviewed")),
+        ("Reviewed by", patient.get("doctor")),
+        ("Reviewed on", patient.get("reviewedAt")),
+    ]
+    if patient.get("rejectionReason"):
+        review_rows.append(("Reason for rejection", patient["rejectionReason"]))
+    review_rows.extend(
+        [
+            ("Findings", patient.get("findings")),
+            ("Doctor's notes", patient.get("description")),
+            ("Treatment or follow-up", patient.get("treatment")),
+        ]
+    )
+    sections = [
+        (
+            "Patient details",
+            [
+                ("Patient ID", patient.get("_id")),
+                ("Full name", patient.get("name")),
+                ("Date of birth", patient.get("dob")),
+                ("Age", patient.get("age")),
+                ("Gender", patient.get("gender")),
+                ("Phone", patient.get("phone")),
+                ("Email", patient.get("email")),
+                ("Blood sugar", patient.get("sugar")),
+                ("Medical history", patient.get("history")),
+                ("Patient notes", patient.get("notes")),
+            ],
+        ),
+        (
+            "Screening and doctor review",
+            review_rows,
+        ),
+    ]
+
+    plain_lines = [
+        f"Hello {format_value(patient.get('name'))},",
+        "",
+        "Your retinal screening case has been reviewed. The report details are below.",
+        "",
+    ]
+    html_rows = []
+    for section_title, rows in sections:
+        plain_lines.extend((section_title, "-" * len(section_title)))
+        html_rows.append(
+            '<tr><td colspan="2" style="padding:18px 16px 8px;'
+            'font-size:16px;font-weight:700;color:#173b63;">'
+            f"{html.escape(section_title)}</td></tr>"
+        )
+        for label, raw_value in rows:
+            value = format_value(raw_value)
+            plain_lines.append(f"{label}: {value}")
+            html_value = html.escape(value).replace("\r\n", "\n").replace("\r", "\n").replace("\n", "<br>")
+            html_rows.append(
+                '<tr>'
+                '<td style="width:34%;padding:10px 16px;border-top:1px solid #e6edf5;'
+                'font-size:14px;font-weight:600;color:#52657a;vertical-align:top;">'
+                f"{html.escape(label)}</td>"
+                '<td style="padding:10px 16px;border-top:1px solid #e6edf5;'
+                'font-size:14px;color:#172b4d;vertical-align:top;">'
+                f"{html_value}</td>"
+                '</tr>'
+            )
+        plain_lines.append("")
+    plain_lines.extend(
+        [
+            "Eye photos are not attached to this email.",
+            "Please contact your doctor if you have questions about this report.",
+        ]
+    )
+    patient_name = html.escape(format_value(patient.get("name")))
+    html_content = (
+        '<!doctype html><html><body style="margin:0;padding:24px;background:#f2f5f9;'
+        'font-family:Arial,Helvetica,sans-serif;color:#172b4d;">'
+        '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" '
+        'style="max-width:720px;margin:0 auto;background:#ffffff;border:1px solid #e1e8f0;'
+        'border-radius:12px;overflow:hidden;">'
+        '<tr><td style="padding:26px 28px;background:#173b63;color:#ffffff;">'
+        '<div style="font-size:12px;letter-spacing:1px;text-transform:uppercase;'
+        'color:#c7ddf4;">RetinaScan AI</div>'
+        '<h1 style="margin:10px 0 0;font-size:24px;line-height:1.3;">'
+        'Your retinal screening report</h1></td></tr>'
+        '<tr><td style="padding:24px 28px 8px;font-size:15px;line-height:1.6;">'
+        f"Hello {patient_name},<br>Your case has been reviewed. The report details are below."
+        '</td></tr>'
+        f'{"".join(html_rows)}'
+        '<tr><td style="padding:20px 28px 24px;font-size:12px;line-height:1.6;'
+        'color:#63758a;">Eye photos are not attached to this email. Please contact your doctor '
+        'if you have questions about this report.</td></tr></table></body></html>'
+    )
+
+    message = EmailMessage()
+    message["Subject"] = "Your retinal screening report is ready"
+    message["From"] = sender
+    message["To"] = recipient_address
+    message.set_content("\n".join(plain_lines))
+    message.add_alternative(html_content, subtype="html")
+
+    use_tls = os.environ.get("MAIL_USE_TLS", "true").strip().lower() == "true"
+    with smtplib.SMTP(mail_server, port, timeout=15) as smtp:
+        smtp.ehlo()
+        if use_tls:
+            smtp.starttls(context=ssl.create_default_context())
+            smtp.ehlo()
+        if username:
+            smtp.login(username, password)
+        smtp.send_message(message)
+    return True, "Report email sent."
+
+
 @app.route("/api/patients/<patient_id>/review", methods=["POST"])
 @require_roles("doctor")
 def submit_review(patient_id: str):
@@ -531,6 +1282,12 @@ def submit_review(patient_id: str):
         return jsonify({"error": "Doctor notes are required"}), 400
     if action not in {"approve", "reject"}:
         return jsonify({"error": "Action must be approve or reject"}), 400
+    rejection_reason = data.get("rejectionReason")
+    if action == "reject" and (
+        not isinstance(rejection_reason, str)
+        or rejection_reason not in REJECTION_REASON_LABELS
+    ):
+        return jsonify({"error": "Choose a valid reason for rejecting this case"}), 400
 
     update: dict[str, Any] = {
         "doctorStatus": "Reviewed" if action == "approve" else "Rejected",
@@ -539,6 +1296,8 @@ def submit_review(patient_id: str):
         "treatment": treatment,
         "reviewedAt": datetime.now(timezone.utc),
     }
+    if action == "reject":
+        update["rejectionReason"] = REJECTION_REASON_LABELS[rejection_reason]
     override = data.get("grade")
     if override is not None:
         try:
@@ -564,7 +1323,27 @@ def submit_review(patient_id: str):
         )
     except PyMongoError:
         app.logger.exception("Could not record doctor review activity")
-    return jsonify({"patient": serialize_document(patient)})
+    try:
+        email_sent, email_message = send_patient_report_email(patient)
+    except smtplib.SMTPAuthenticationError as exc:
+        app.logger.error(
+            "SMTP rejected report email credentials for patient %s (code %s)",
+            patient_id,
+            exc.smtp_code,
+        )
+        email_sent = False
+        email_message = (
+            "Review saved, but the mail server rejected its credentials. "
+            "Check MAIL_USERNAME and MAIL_PASSWORD."
+        )
+    except (OSError, smtplib.SMTPException, ValueError):
+        app.logger.exception("Could not send reviewed report email for patient %s", patient_id)
+        email_sent = False
+        email_message = "Review saved, but the report email could not be sent."
+    return jsonify({
+        "patient": serialize_document(patient),
+        "notification": {"emailSent": email_sent, "message": email_message},
+    })
 
 
 @app.route("/api/predict", methods=["POST"])
@@ -586,15 +1365,17 @@ def predict():
     if not patient_name:
         return jsonify({"error": "Patient name is required"}), 400
     try:
-        age = int(form.get("age", ""))
-    except ValueError:
-        return jsonify({"error": "Age must be a whole number"}), 400
-    if not 1 <= age <= 120:
-        return jsonify({"error": "Age must be between 1 and 120"}), 400
+        dob, age = parse_patient_dob(form.get("dob"))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
     if form.get("gender", "").strip() not in {"Male", "Female", "Other"}:
         return jsonify({"error": "Select a valid gender"}), 400
-    if not form.get("phone", "").strip() or not form.get("sugar", "").strip():
-        return jsonify({"error": "Phone number and blood sugar are required"}), 400
+    if not form.get("phone", "").strip():
+        return jsonify({"error": "Phone number is required"}), 400
+    try:
+        sugar = normalize_blood_sugar(form.get("sugar"), required=True)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
 
     uploads: dict[str, dict[str, Any]] = {}
     try:
@@ -611,10 +1392,14 @@ def predict():
                 "bytes": image_bytes,
                 "filename": file_storage.filename or f"{eye}-retinal-image",
                 "contentType": content_type,
-                "prediction": predict_image(image_bytes),
             }
+            quality_check = validate_retinal_image(image_bytes)
+            if not quality_check["valid"]:
+                raise ValueError(quality_check["reason"])
         if not uploads:
             return jsonify({"error": "Upload at least one non-empty retinal image"}), 400
+        for upload in uploads.values():
+            upload["prediction"] = predict_image(upload["bytes"])
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 422
     except Exception:
@@ -625,15 +1410,21 @@ def predict():
     uploaded_file_ids = []
     image_records = {}
     grade = max(upload["prediction"]["grade"] for upload in uploads.values())
+    confidence = max(
+        upload["prediction"].get("confidence", 0)
+        for upload in uploads.values()
+        if upload["prediction"]["grade"] == grade
+    )
     patient_id = f"PT-{uuid.uuid4().hex[:8].upper()}"
     patient = {
         "_id": patient_id,
         "name": patient_name,
+        "dob": dob,
         "age": age,
         "gender": form.get("gender", "").strip(),
         "phone": form.get("phone", "").strip(),
         "email": form.get("email", "").strip(),
-        "sugar": form.get("sugar", "").strip(),
+        "sugar": sugar,
         "history": form.get("history", "").strip(),
         "notes": form.get("notes", "").strip(),
         "date": datetime.now(timezone.utc).date().isoformat(),
@@ -645,13 +1436,29 @@ def predict():
         "priority": 1 if grade >= 3 else 2 if grade == 2 else 3,
         "description": "",
         "treatment": "",
-        "confidence": 0,
+        "confidence": confidence,
         "findings": [],
         "clinicId": clinic_id,
         "scanId": str(scan_id),
         "createdAt": datetime.now(timezone.utc),
     }
     clinic_updated = False
+    local_paths: list[str] = []
+    local_filenames: dict[str, str] = {}
+    try:
+        os.makedirs(SCAN_IMAGE_DIR, exist_ok=True)
+        for eye, upload in uploads.items():
+            local_filename = f"{scan_id}_{eye}{IMAGE_FILE_EXTENSIONS[upload['contentType']]}"
+            local_path = os.path.join(SCAN_IMAGE_DIR, local_filename)
+            with open(local_path, "xb") as local_file:
+                local_paths.append(local_path)
+                local_file.write(upload["bytes"])
+            local_filenames[eye] = local_filename
+    except OSError:
+        app.logger.exception("Could not save an uploaded scan image locally")
+        remove_local_scan_files(local_paths)
+        return jsonify({"error": "Could not save scan images locally"}), 503
+
     try:
         for eye, upload in uploads.items():
             file_id = image_bucket.upload_from_stream(
@@ -668,6 +1475,7 @@ def predict():
                 "fileId": file_id,
                 "filename": upload["filename"],
                 "contentType": upload["contentType"],
+                "localFilename": local_filenames[eye],
                 "prediction": upload["prediction"],
             }
 
@@ -695,6 +1503,7 @@ def predict():
                 image_bucket.delete(file_id)
             except PyMongoError:
                 app.logger.exception("Could not clean up an incomplete GridFS image")
+        remove_local_scan_files(local_paths)
         return jsonify({"error": "Could not save scan to MongoDB"}), 503
 
     try:
@@ -737,6 +1546,25 @@ def get_scan_image(scan_id: str, eye: str):
     except NoFile:
         return jsonify({"error": "Image not found"}), 404
 
+    if request.args.get("heatmap", "").lower() == "true":
+        try:
+            heatmap_bytes = generate_gradcam_heatmap(image_stream.read())
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 422
+        except RuntimeError:
+            app.logger.exception(
+                "Could not generate Grad-CAM heatmap for scan %s, eye %s",
+                scan_id,
+                eye,
+            )
+            return jsonify({"error": "Could not generate a heatmap for this image"}), 503
+        return send_file(
+            io.BytesIO(heatmap_bytes),
+            mimetype="image/jpeg",
+            download_name=f"{eye}_heatmap.jpg",
+            as_attachment=False,
+        )
+
     return send_file(
         image_stream,
         mimetype=image_record["contentType"],
@@ -746,6 +1574,14 @@ def get_scan_image(scan_id: str, eye: str):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["create-user"]:
+        try:
+            create_user_interactively()
+        except (ValueError, DuplicateKeyError) as exc:
+            raise SystemExit(str(exc)) from exc
+        sys.exit(0)
+    if len(sys.argv) > 1:
+        raise SystemExit("Usage: python app.py [create-user]")
     app.run(
         host=os.environ.get("HOST", "127.0.0.1"),
         port=int(os.environ.get("PORT", "5000")),

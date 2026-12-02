@@ -6,3 +6,11 @@ __pycache__/
 model/
 *.pth
 *.zip
+/uploads/
+
+Images/
+*jpeg
+*jpg
+
+Masks/
+*.png

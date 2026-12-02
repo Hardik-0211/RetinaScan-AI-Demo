@@ -1,0 +1,155 @@
+@startuml
+hide circle
+skinparam linetype ortho
+skinparam entity {
+  BackgroundColor #F8FBFF
+  BorderColor #315B7D
+}
+
+entity "UserAccount\n(users)" as UserAccount {
+  * _id : ObjectId <<PK>>
+  --
+  username : string <<unique with role>>
+  passwordHash : string
+  role : patient | clinic | doctor | admin
+  name : string
+  recordId : string <<polymorphic profile reference>>
+  active : boolean
+  createdAt : datetime
+}
+
+entity "Patient\n(patients)" as Patient {
+  * _id : string <<PK>>
+  --
+  name : string
+  dob : date
+  age : integer
+  gender : string
+  phone : string
+  email : string
+  sugar : string
+  history : string
+  notes : string
+  date : date
+  leftStatus : string
+  rightStatus : string
+  aiGrade : integer?
+  doctorStatus : string
+  doctor : string <<display name>>
+  priority : integer
+  description : string
+  treatment : string
+  confidence : integer
+  findings : array
+  clinicId : string? <<ref>>
+  scanId : string? <<ref>>
+  reviewedAt : datetime?
+  rejectionReason : string?
+  createdAt : datetime
+}
+
+entity "Doctor\n(doctors)" as Doctor {
+  * _id : string <<PK>>
+  --
+  name : string
+  spec : string
+  status : string
+  casesToday : integer
+  currentCase : string?
+  avatar : string
+  createdAt : datetime
+}
+
+entity "Clinic\n(clinics)" as Clinic {
+  * _id : string <<PK>>
+  --
+  name : string
+  active : boolean
+  totalScans : integer
+  createdAt : datetime
+}
+
+entity "Scan\n(scans)" as Scan {
+  * _id : ObjectId <<PK>>
+  --
+  patientId : string <<ref>>
+  clinicId : string <<ref>>
+  createdAt : datetime
+  images : embedded left/right image records
+}
+
+entity "ScanImage\n(embedded in scans.images)" as ScanImage {
+  * scanId : ObjectId <<embedded ref>>
+  * eye : left | right
+  --
+  fileId : ObjectId <<GridFS ref>>
+  filename : string
+  contentType : string
+  localFilename : string
+  prediction : embedded grade/result
+}
+
+entity "GridFSFile\n(fs.files)" as GridFSFile {
+  * _id : ObjectId <<PK>>
+  --
+  filename : string
+  length : integer
+  chunkSize : integer
+  uploadDate : datetime
+  metadata.scanId : string
+  metadata.eye : string
+  metadata.contentType : string
+}
+
+entity "GridFSChunk\n(fs.chunks)" as GridFSChunk {
+  * _id : ObjectId <<PK>>
+  --
+  files_id : ObjectId <<ref>>
+  n : integer
+  data : binary
+}
+
+entity "Activity\n(activity)" as Activity {
+  * _id : ObjectId <<PK>>
+  --
+  timestamp : string
+  createdAt : datetime
+  user : string <<name snapshot>>
+  role : string
+  action : string
+  details : string
+}
+
+UserAccount o|--o| Patient : role=patient,\nrecordId -> _id
+UserAccount o|--o| Doctor : role=doctor,\nrecordId -> _id
+UserAccount o|--o| Clinic : role=clinic,\nrecordId -> _id
+
+Clinic ||--o{ Scan : clinicId
+Patient ||--o| Scan : patientId / scanId
+Scan ||--o{ ScanImage : contains
+ScanImage }o--|| GridFSFile : fileId
+GridFSFile ||--|{ GridFSChunk : files_id
+
+note right of Patient
+  Doctor review fields are stored on the patient
+  document. "doctor" is a display-name snapshot;
+  there is no doctorId relationship in the schema.
+end note
+
+note bottom of UserAccount
+  Profile links are polymorphic application-level
+  references through role + recordId. Admin accounts
+  do not link to a patient, doctor, or clinic profile.
+end note
+
+note bottom of Activity
+  Activity stores user name and role snapshots;
+  it has no userId foreign key.
+end note
+
+note bottom of ScanImage
+  ScanImage represents nested data in scans.images,
+  not a separate MongoDB collection.
+end note
+
+@enduml

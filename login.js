@@ -12,12 +12,12 @@ document.getElementById('login-form').addEventListener('submit', async event => 
   const button = document.getElementById('login-btn');
   button.disabled = true;
   try {
-    await login(
+    const user = await login(
       selectedRole,
-      document.getElementById('login-email').value,
+      document.getElementById('login-username').value,
       document.getElementById('login-password').value,
     );
-    window.location.href = `${selectedRole}.html`;
+    window.location.href = `${user.role.toLowerCase()}.html`;
   } catch (error) {
     showToast(error.message, 'error');
   } finally {

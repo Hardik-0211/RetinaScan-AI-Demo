@@ -142,6 +142,7 @@
                 </div>
                 <div style="margin-top: 12px; text-align: center;">
                   <button class="btn btn-sm btn-outline" onclick="toggleHeatmap()" id="heatmap-btn">🌡️ Toggle AI Heatmap</button>
+                  <p class="text-muted text-sm" style="margin:8px 0 0;">Grad-CAM shows model attention, not lesion segmentation or a clinical diagnosis.</p>
                 </div>
               </div>
             </div>
@@ -163,12 +164,13 @@
 
               <div class="confidence-meter">
                 <div class="confidence-label">
-                  <span class="font-semibold">Confidence Score</span>
-                  <span class="font-semibold" id="review-confidence">87%</span>
+                  <span class="font-semibold">Demo Confidence Estimate</span>
+                  <span class="font-semibold" id="review-confidence">Not available</span>
                 </div>
                 <div class="confidence-bar">
-                  <div class="confidence-fill" id="review-confidence-bar" style="width: 87%;"></div>
+                  <div class="confidence-fill" id="review-confidence-bar" style="width: 0%;"></div>
                 </div>
+                <p class="text-muted text-sm" style="margin-top:6px;">Based on distance from a grade threshold; not a calibrated probability.</p>
               </div>
 
               <div>
@@ -190,8 +192,12 @@
               <h4 style="margin-bottom: 10px;">🧑 Patient Information</h4>
               <div class="info-row"><span class="info-label">Name</span><span class="info-value" id="rp-name">Rajesh Kumar</span></div>
               <div class="info-row"><span class="info-label">Age / Gender</span><span class="info-value" id="rp-age">45 / Male</span></div>
+              <div class="info-row"><span class="info-label">Date of birth</span><span class="info-value" id="rp-dob">—</span></div>
               <div class="info-row"><span class="info-label">Patient ID</span><span class="info-value" id="rp-id">PT-10043</span></div>
               <div class="info-row"><span class="info-label">Blood Sugar</span><span class="info-value" id="rp-sugar">210 mg/dL</span></div>
+              <div class="info-row"><span class="info-label">Sugar condition</span><span class="info-value" id="rp-sugar-condition">—</span></div>
+              <div class="info-row"><span class="info-label">Sugar severity</span><span class="info-value" id="rp-sugar-severity">—</span></div>
+              <p class="form-hint">Demo categorization assumes a fasting reading; it is not a diagnosis.</p>
               <div class="info-row"><span class="info-label">History</span><span class="info-value" id="rp-history" style="font-size:0.8rem;">Type 2 Diabetes (8 yrs)</span></div>
             </div>
 
@@ -205,6 +211,49 @@
               </button>
             </div>
 
+            <div class="form-group" id="rejection-reason-group" style="display:none;">
+              <label class="form-label" for="rejection-reason">Reason for rejection</label>
+              <select class="form-select" id="rejection-reason">
+                <option value="">Select a reason</option>
+                <option value="image_quality">Image quality is insufficient</option>
+                <option value="not_retinal">Image is not a gradable retinal photograph</option>
+                <option value="patient_mismatch">Patient details or eye laterality could not be verified</option>
+                <option value="incomplete_information">Required patient information is missing</option>
+                <option value="duplicate_submission">Duplicate screening submission</option>
+                <option value="other">Other (explain in doctor's notes)</option>
+              </select>
+              <small class="text-muted">A reason is required and will appear in the patient report.</small>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="severity-override">Severity grade</label>
+              <select class="form-select" id="severity-override" onchange="updateReviewSuggestion()">
+                <option value="">Keep AI Grade (No Override)</option>
+                <option value="0">Level 0 — Clear (No DR)</option>
+                <option value="1">Grade 1 — Mild NPDR</option>
+                <option value="2">Grade 2 — Moderate NPDR</option>
+                <option value="3">Grade 3 — Severe NPDR</option>
+                <option value="4">Grade 4 — Proliferative DR</option>
+              </select>
+            </div>
+
+            <div class="review-suggestion-card" id="review-suggestion-card" aria-live="polite">
+              <div class="review-suggestion-header">
+                <div>
+                  <strong id="review-suggestion-grade">AI grade suggestions</strong>
+                  <p class="text-muted text-sm">Draft only. Verify against the images and clinical findings.</p>
+                </div>
+                <div class="review-suggestion-actions">
+                  <button class="btn btn-sm btn-outline" type="button" onclick="applyReviewSuggestions()">Use suggestions</button>
+                  <button class="btn btn-sm btn-outline" type="button" onclick="clearReviewSuggestions()">Clear suggestions</button>
+                </div>
+              </div>
+              <h5>Doctor's description / notes</h5>
+              <p class="review-suggestion-text" id="review-suggestion-description"></p>
+              <h5>Suggested treatment plan</h5>
+              <p class="review-suggestion-text" id="review-suggestion-treatment"></p>
+            </div>
+
             <!-- Doctor Notes -->
             <div class="form-group">
               <label class="form-label">📝 Doctor's Description / Notes</label>
@@ -214,18 +263,6 @@
             <div class="form-group">
               <label class="form-label">💊 Suggested Treatment Plan</label>
               <textarea class="form-textarea" id="doctor-treatment" placeholder="Recommended treatment, follow-up schedule..." rows="4"></textarea>
-            </div>
-
-            <div class="form-group">
-              <label class="form-label">Severity Override</label>
-              <select class="form-select" id="severity-override">
-                <option value="">Keep AI Grade (No Override)</option>
-                <option value="0">Grade 0 — No DR</option>
-                <option value="1">Grade 1 — Mild NPDR</option>
-                <option value="2">Grade 2 — Moderate NPDR</option>
-                <option value="3">Grade 3 — Severe NPDR</option>
-                <option value="4">Grade 4 — Proliferative DR</option>
-              </select>
             </div>
 
             <button class="btn btn-primary btn-lg btn-block" onclick="submitReview()">
